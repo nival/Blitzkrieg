@@ -82,7 +82,9 @@ Each state's packs are composed by `bk-sprite compose-pack`, a kit view's with `
 and 3): the picture takes its depth from its own foot line, where the model stands, not from the 1.xml grid, which lies up
 to half a cell off the model's walls, so a fence that ends at a house is hidden where the house's wall begins. A view
 should hold the object only: ground a model carries at its foot shows as a sand patch on other ground and in its own
-shadow, and moves the foot line (the houses of pages 3 to 15 are exported without it). The ground pictures, `1.xml`, the icon and the name stay what the folder
+shadow, and moves the foot line (the houses of pages 3 to 15 are exported without it since 2026-11-30, the intact
+models of 142 more pages from 16 to 194 since 2026-12-03: the sand-coloured fill that closed the 2003 picture's
+outline at the wall foot; ruins and their rubble keep theirs). The ground pictures, `1.xml`, the icon and the name stay what the folder
 held; a kit view wins over the mesh render and over a hand model. There are no kit views of a winter: the winter pictures and shadows
 stay the ones `side` made (composed again on the folder's canvas, which a kit view may widen). So a winter map shows the mesh's
 renders under every sun: lit for the light in `_r<j>_l<j>`, for the 2003 light everywhere else, with the mesh's shadows, which fall the

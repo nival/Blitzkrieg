@@ -771,8 +771,11 @@ test "one sun for the mission: at every sun turn and camera step the house is it
             const t = (facing + k) % 4;
             const l = (k + sun) % 4;
             const where = turn.turnScreen(place, k);
-            const own = game_views.score(shots.alone[k], try kitView(io, allocator, mod.kit_dir, "1", t, l, "l"), where);
-            const frames = [3][]const u8{ shots.lit[k], ground.lit[k], try solidShot(allocator, shots.alone[k]) };
+            const view = try kitView(io, allocator, mod.kit_dir, "1", t, l, "l");
+            const own = game_views.score(shots.alone[k], view, where);
+            const solid = try solidShot(allocator, shots.alone[k]);
+            coverWith(solid, view, .{ where[0] + own.dx, where[1] + own.dy });
+            const frames = [3][]const u8{ shots.lit[k], ground.lit[k], solid };
             const near = nearBox(shots.alone[k], where, 90);
             const shadow_iou = packShadowIou(frames, near, where, try kitView(io, allocator, mod.kit_dir, "1", t, l, "s"));
             var other_colour: f64 = std.math.inf(f64);
@@ -1369,6 +1372,24 @@ fn solidShot(allocator: std.mem.Allocator, frame: []const u8) ![]u8 {
         if (!outside[i] or ring) out[i * 4 ..][0..3].* = .{ 255, 255, 255 };
     };
     return out;
+}
+
+/// A solid shot with the pixels of the picture drawn there painted white
+/// too: `view` with its zero cross at `zero`. A picture's darkest pixels in
+/// the open are joined to the backdrop through the gap beside them, so
+/// `solidShot`'s flood takes them for ground, and the ground shot is lighter
+/// there than they are: shadow where none falls. E_House01_1's boarded wall
+/// under its lean-to roof is that dark at turn 1 under light 1 since the
+/// model of 2026-11-19 (207 such pixels beside a shadow of 640, IoU 0.73).
+fn coverWith(solid: []u8, view: game_views.Sprite, zero: [2]i32) void {
+    const w: i32 = @intCast(view.image.width);
+    for (view.image.pixels, 0..) |p, i| {
+        if (p[3] < 128) continue;
+        const x = zero[0] - view.anchor[0] + @as(i32, @intCast(i)) - @divTrunc(@as(i32, @intCast(i)), w) * w;
+        const y = zero[1] - view.anchor[1] + @divTrunc(@as(i32, @intCast(i)), w);
+        if (x < 0 or y < 0 or x >= turn.width or y >= turn.height) continue;
+        solid[@as(usize, @intCast(y * turn.width + x)) * 4 ..][0..3].* = .{ 255, 255, 255 };
+    }
 }
 
 fn isShadow(frames: [3][]const u8, x: i32, y: i32) bool {
