@@ -115,6 +115,48 @@ test "the turn keys turn the camera with a config written before they were swapp
     }
 }
 
+/// The command line's switch (Sources/src/Main/Remastered.h, pszCommandLineVar): four runs of the real Game on one
+/// fresh profile, a press of `.` on the second tutorial's map in three of them. Without the switch the option's
+/// default, off, holds and the view stays; `-remastered=on` turns it, and the config written at exit still holds
+/// the option OFF; with the option set ON in the profile (`set=`), `-remastered=off` keeps the view where it is
+/// and the config still holds ON.
+const switch_scratch = "zig-out/local-test/camera-turn/switch";
+
+test "the command line's -remastered=on and -remastered=off decide the session, and the profile's option stays" {
+    const io = testing.io;
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+
+    const game = (try game_views.envValue(allocator, "BK_VIEWS_GAME")) orelse {
+        std.debug.print("BK_VIEWS_GAME is not set: run zig build camera-turn-keys-game-reads-it\n", .{});
+        return error.MissingGame;
+    };
+    const cwd = std.Io.Dir.cwd();
+    const root = try std.fs.path.join(allocator, &.{ try std.process.currentPathAlloc(io, allocator), switch_scratch });
+    cwd.deleteTree(io, switch_scratch) catch {};
+    const user = try std.fs.path.join(allocator, &.{ root, "user" });
+    const config_path = try std.fs.path.join(allocator, &.{ user, "profiles", profile, "config.cfg" });
+    try cwd.createDirPath(io, try std.fs.path.join(allocator, &.{ root, "mods" }));
+    // The Game is started in the user folder (runGame); a fresh profile has none yet.
+    try cwd.createDirPath(io, user);
+    const press = "g1000:hover=1000x400,g500:key=.,g500:exit";
+
+    const plain = try turnSteps(allocator, try runGame(io, allocator, game, root, user, "plain", press, &.{map}));
+    const on = try turnSteps(allocator, try runGame(io, allocator, game, root, user, "on", press, &.{ "-remastered=on", map }));
+    const after_on = optionValue(try cwd.readFileAlloc(io, config_path, allocator, .limited(1 << 20)), "GamePlay.Remastered") orelse "";
+    _ = try runGame(io, allocator, game, root, user, "option-on", "60:set=GamePlay.Remastered=ON,120:exit", &.{});
+    const off = try turnSteps(allocator, try runGame(io, allocator, game, root, user, "off", press, &.{ "-remastered=off", map }));
+    const after_off = optionValue(try cwd.readFileAlloc(io, config_path, allocator, .limited(1 << 20)), "GamePlay.Remastered") orelse "";
+
+    const report = try std.fmt.allocPrint(allocator, "steps shown after a press of `.`: no switch {any} (expected none), -remastered=on {any} (expected 3), the option ON and -remastered=off {any} (expected none); the option in the config after -remastered=on \"{s}\" (expected OFF), after -remastered=off \"{s}\" (expected ON)\n", .{ plain, on, off, after_on, after_off });
+    try cwd.writeFile(io, .{ .sub_path = try std.fs.path.join(allocator, &.{ root, "scores.txt" }), .data = report });
+    if (plain.len != 0 or !std.mem.eql(u32, on, &[_]u32{3}) or off.len != 0 or !std.mem.eql(u8, after_on, "OFF") or !std.mem.eql(u8, after_off, "ON")) {
+        std.debug.print("{s}the logs are in {s}\n", .{ report, root });
+        return error.SwitchNotHonoured;
+    }
+}
+
 /// One run of the Game on the profile, its log kept as <name>.log.
 fn runGame(io: std.Io, allocator: std.mem.Allocator, game: []const u8, root: []const u8, user: []const u8, name: []const u8, schedule: []const u8, extra: []const []const u8) ![]const u8 {
     const cwd = std.Io.Dir.cwd();

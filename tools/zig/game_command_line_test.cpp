@@ -107,6 +107,32 @@ int main()
 		CHECK( options.fullscreenMode == NGame::EFullscreenMode::windowed );
 	}
 	{
+		// -remastered=on / off for the session, plain -remastered on, the last
+		// one given wins, nothing without the switch; any other value is
+		// refused rather than read as off.
+		const char *on[] = { "Game", "-remastered=on", "-mod=remastered_views", "kit_views_01.xml" };
+		const NGame::CommandLineOptions onOptions = NGame::ParseCommandLine( Args( on, 4 ) );
+		CHECK( onOptions.remastered == 1 && !onOptions.parseError );
+		CHECK( onOptions.modName == "remastered_views" && onOptions.mapName == "kit_views_01.xml" );
+		const char *off[] = { "Game", "-remastered", "-Remastered=OFF" };
+		const NGame::CommandLineOptions offOptions = NGame::ParseCommandLine( Args( off, 3 ) );
+		CHECK( offOptions.remastered == 0 && !offOptions.parseError );
+		const char *plain[] = { "Game", "-remastered=off", "-remastered" };
+		const NGame::CommandLineOptions plainOptions = NGame::ParseCommandLine( Args( plain, 3 ) );
+		CHECK( plainOptions.remastered == 1 && !plainOptions.parseError );
+		const char *none[] = { "Game", "-windowed" };
+		CHECK( NGame::ParseCommandLine( Args( none, 2 ) ).remastered == -1 );
+		const char *bad[] = { "Game", "-remastered=maybe" };
+		const NGame::CommandLineOptions badOptions = NGame::ParseCommandLine( Args( bad, 2 ) );
+		CHECK( badOptions.parseError && badOptions.remasteredInvalid && badOptions.remastered == -1 );
+		CHECK( badOptions.remasteredError == "-remastered=maybe" && NGame::CommandLineExitCode( badOptions ) == 2 );
+		const char *empty[] = { "Game", "-remastered=" };
+		CHECK( NGame::ParseCommandLine( Args( empty, 2 ) ).remasteredInvalid );
+		const char *glued[] = { "Game", "-remasteredon" };
+		const NGame::CommandLineOptions gluedOptions = NGame::ParseCommandLine( Args( glued, 2 ) );
+		CHECK( gluedOptions.parseError && gluedOptions.remastered == -1 && gluedOptions.unknownArguments.size() == 1 );
+	}
+	{
 		const char *argv[] = { "Game", "-editor-testx" };
 		const NGame::CommandLineOptions options = NGame::ParseCommandLine( Args( argv, 2 ) );
 		CHECK( options.parseError );

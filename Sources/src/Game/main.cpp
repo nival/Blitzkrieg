@@ -99,6 +99,7 @@ const char *const kUsageText =
 "  -profile=Name                 play with this player profile\n"
 "  -mp                           multiplayer\n"
 "  -mod=Name | -mod=None         play the mod in mods/Name, or the standard game\n"
+"  -remastered=on | off          play this session with the Remastered option on or off, whatever the profile's setting\n"
 "  -editor-test                  play a map from the Map Editor: session-only profile, windowed, no cloud sync, no first-visit help\n"
 "\n"
 "Example: Game -windowed -mode=1024x768x32\n";
@@ -184,6 +185,21 @@ CommandLineOptions ParseCommandLine(const NPlatform::Arguments &arguments)
 			result.modInvalid = true;
 			result.modError = raw;
 		}
+		else if ( argument == "-remastered" || argument.rfind( "-remastered=", 0 ) == 0 )
+		{
+			// The session's Remastered option; the last one given wins. A value
+			// that is neither on nor off is refused here, before any window:
+			// read as off it would quietly play the other game.
+			const std::string value = argument.size() > 11 ? Lower( TrimQuotes( unquoted.substr( 12 ) ) ) : "on";
+			if ( value == "on" ) result.remastered = 1;
+			else if ( value == "off" ) result.remastered = 0;
+			else
+			{
+				result.parseError = true;
+				result.remasteredInvalid = true;
+				result.remasteredError = raw;
+			}
+		}
 		else if ( argument == "-editor-test" ) result.editorTest = true;
 		else if ( argument == "-windowed" ) result.fullscreenMode = EFullscreenMode::windowed;
 		else if ( argument == "-fullscreen" ) result.fullscreenMode = EFullscreenMode::fullscreen;
@@ -259,6 +275,8 @@ void ReportCommandLine( const CommandLineOptions &options )
 		std::fprintf( stderr, "Error: invalid -mode value \"%s\" (expected WxH, WxHxBPP, or auto)\n", options.modeError.c_str() );
 	else if ( options.modInvalid )
 		std::fprintf( stderr, "Error: \"%s\" - a mod is chosen with -mod=Name (the folder in mods), or -mod=None for the standard game\n", options.modError.c_str() );
+	else if ( options.remasteredInvalid )
+		std::fprintf( stderr, "Error: \"%s\" - the Remastered option is chosen with -remastered=on or -remastered=off\n", options.remasteredError.c_str() );
 	else if ( !options.unknownArguments.empty() )
 		std::fprintf( stderr, "Error: unrecognized argument \"%s\"\n", options.unknownArguments.front().c_str() );
 	else
