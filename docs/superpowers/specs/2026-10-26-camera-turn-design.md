@@ -2044,6 +2044,16 @@ and shadow passes taken off by the mission's own toggle messages, so both shots 
 
   Every view at its zero cross (0, 0), at step 3 (0, 1) as in the tiers before. The light from the viewer's back (light
   index 1) leaves 250 to 576 shadow pixels in sight at the house's sides, whose mean says nothing of the way.
+
+  **2026-12-03: the house's own picture is part of the mask.** With the house's views of the model of 2026-11-19 (in
+  the repository since `a861e3b3a`) the tier failed at sun 2, step 3 (turn 1, light 1): shadow IoU 0.73 on 390 pixels.
+  The shadow was right (640 pixels drawn, all of them the picture's); 207 more pixels counted as shadow lie on the
+  house's boarded wall under its lean-to roof, which is near black there (24 and under), joined to the backdrop
+  through the gap beside it, so `solidShot`'s flood took it for ground, and the ground shot is lighter than the wall.
+  With the house's views as on `main` the same code passed. The test now paints the pixels of the kit view laid at its
+  zero cross into the solid shot too (`coverWith`); the Game is unchanged. Measured again (win-home, Windows x64,
+  debug Game): shadow IoU 1.000 in all sixteen views (before the fix 0.728 to 1.000), picture IoU 1.000, colour 0.00
+  to 0.37, the nearest other light's colour 18.23 to 38.42, joined 1.000, 224 to 5521 shadow pixels.
 - **`camera-turn-sun-state-game-reads-it`**, the house at facing 0:
   - *A mesh's shadow.* The house and a T-34, each alone on the same spot under sun turn 1, paused, at the four steps.
     A shadow's way is the mean of its pixels from the footprint's middle (the tank: its place) on the world's ground.
