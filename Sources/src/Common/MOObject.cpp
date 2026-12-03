@@ -341,7 +341,11 @@ void CMOObject::ApplyCameraTurn()
 				if ( nLight != nShownLight || nShownTurn != 0 )
 				{
 					nShownTurn = 0;
-					ShowPicture( pDesc->szPath );
+					// A prop with a kit model (a market stall, bk-views kit) shows the
+					// model's turn 0 lit by a turned sun (`<folder>_r0_l<l>`), as at every
+					// other step, and not its 2003 picture relit (`1_l<l>`): the stall is
+					// one object at all four steps. No other prop has that folder.
+					ShowPicture( NCameraTurn::LitModelPath( pDesc->szPath, 0, nLight, NTurnPreload::Exists ) );
 					pVisObj->Update( GetSingleton<IGameTimer>()->GetGameTime(), true );
 				}
 			}

@@ -65,6 +65,8 @@ void CDrawVisitor::Clear()
 	}
 	unknowns.clear();
 	icons.clear();
+	aircraftIcons.clear();
+	bAircraftVisited = false;
 	textes.clear();
 	boldLines.clear();
 	traces.clear();
@@ -74,6 +76,8 @@ void CDrawVisitor::Clear()
 }
 void CDrawVisitor::VisitSprite( const SBasicSpriteInfo *pObj, int nType, int nPriority )
 {
+	if ( nType != SGVOGT_ICON )
+		bAircraftVisited = false;						// another object's body: the icons after it are not an aircraft's
 	switch ( nType ) 
 	{
 		case SGVOGT_UNIT:
@@ -95,7 +99,7 @@ void CDrawVisitor::VisitSprite( const SBasicSpriteInfo *pObj, int nType, int nPr
 			AddSingleSprite( pObj, &terraObjects, nPriority );
 			break;
 		case SGVOGT_ICON:
-			AddSingleSprite( pObj, &icons, nPriority );
+			AddSingleSprite( pObj, bAircraftVisited ? &aircraftIcons : &icons, nPriority );
 			break;
 		case SGVOGT_FLASH:
 			AddSingleSprite( pObj, &spriteFlashes, nPriority );
@@ -106,6 +110,7 @@ void CDrawVisitor::VisitSprite( const SBasicSpriteInfo *pObj, int nType, int nPr
 }
 void CDrawVisitor::VisitMeshObject( IMeshVisObj *pObj, int nType, int nPriority )
 {
+	bAircraftVisited = ( nType == -1 );
 	switch ( nType )
 	{
 		case SGVOGT_UNIT:
