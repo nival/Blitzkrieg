@@ -10326,13 +10326,13 @@ fn addFull3d(b: *std.Build, target: std.Build.ResolvedTarget, views: *std.Build.
     const kit_step = b.step("kit-views", "Lay the kit views of every building of tools/zig/fixtures/bk-views/kit-views over its turns with bk-views kit (after its full3d side run), check every pack against its kit view through the engine's reader, and install them into the mod zig-out/remastered/mods/remastered_views (part of full3d-mod, camera-turn-mod and install-all)");
     const mod = b.step("full3d-mod", "Install the turns of every object the full3d-<region> steps make, each pack checked by the engine's reader, into the mod zig-out/remastered/mods/remastered_views (part of camera-turn-mod and install-all)");
     // The objects whose kit views are tracked, by their path under Data/Objects: the rocks (terra objects) and
-    // the market stalls (props). A stall is a prop of shape-ids.json: its kit views lie over the turns `side`
+    // the market stalls and heaps of sand (props). Such a prop is one of shape-ids.json: its kit views lie over the turns `side`
     // draws of it, as a building's do, in the regions' loop. A rock comes after that loop.
     const object_root = "tools/zig/fixtures/bk-views/kit-objects";
     b.dependOnFileContents(b.path(object_root ++ "/index.json"));
     const object_bytes = b.root.root_dir.handle.readFileAlloc(b.graph.io, object_root ++ "/index.json", b.allocator, .limited(8 * 1024 * 1024)) catch |err| @panic(@errorName(err));
     const object_index = std.json.parseFromSliceLeaky(KitIndex, b.allocator, object_bytes, .{ .ignore_unknown_fields = true }) catch |err| @panic(@errorName(err));
-    const object_step = b.step("kit-objects", "Lay the kit views of every object of tools/zig/fixtures/bk-views/kit-objects with bk-views kit (a rock's over its own folder as its turns with --own-turns, a market stall's over its full3d turns), check every pack against its kit view through the engine's reader, and install them into the mod zig-out/remastered/mods/remastered_views (part of kit-views, full3d-mod, camera-turn-mod and install-all)");
+    const object_step = b.step("kit-objects", "Lay the kit views of every object of tools/zig/fixtures/bk-views/kit-objects with bk-views kit (a rock's over its own folder as its turns with --own-turns, a prop's, such as a market stall or a heap of sand, over its full3d turns), check every pack against its kit view through the engine's reader, and install them into the mod zig-out/remastered/mods/remastered_views (part of kit-views, full3d-mod, camera-turn-mod and install-all)");
     for ([_][]const u8{ "africa", "common", "europe", "ussr" }) |region| {
         const group = b.step(b.fmt("full3d-{s}", .{region}), b.fmt("Render the turns of every {s} building and object (each state from its own textured model, each turn also lit by the world's sun) with bk-views side into zig-out/remastered, check every pack with the engine's reader, and write the models with bk-views model3d to zig-out/full3d/models", .{region}));
         all.dependOn(group);

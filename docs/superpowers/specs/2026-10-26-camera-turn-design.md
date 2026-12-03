@@ -2416,3 +2416,24 @@ tables on stilts with the cloth's stripes smeared along their tops.
   `MOObject.cpp` change, the round trips, every tier.
 - **Not done.** The family's other twelve stalls (`a_counter_01/03`, `04`, `a_counter_02/01` to `05`, `a_counter_03/01`,
   `05`, `a_counter_04/01`, `05`, `a_counter_05/04`) keep their projected turns: none stands on tutorial 5.
+
+## The heaps of sand are models (2026-12-04)
+
+The maintainer on 2026-12-04, with a screenshot of `SimpleObjects/common/summer/debris/05` at a turned step: "This
+model needs to improve." Its turns were the 2003 picture that `bk-views side` projects on a body of revolution: a
+striped, partly checkered dome.
+
+- **Models.** `debris/05` and the smaller `debris/06` are built by program outside the repo (`D:/bk-v2/heaps`,
+  `README.md` there): sand poured along a line, every point of the line the top of a cone at the slope the 2003 outline
+  gives (37.5 and 42.9 degrees), with a few seeded slumps, a wandering ridge and a ragged foot. The paint is mottle,
+  grain, faint layers and a few pale runs in colours read off the picture as numbers; light and shade are the sun's. No
+  pixel of the picture is laid on a model. Outline against the 2003 picture at step 0 (IoU): 0.905 and 0.86.
+- **Views.** `tools/zig/fixtures/bk-views/kit-objects/SimpleObjects/common/summer/debris/05` and `06`, the same files
+  as a stall's, and the two paths in `kit-objects/index.json`. `build.zig` needed no change: a heap is a prop of
+  `shape-ids.json`, and `addFull3d` lays its kit views over its `side` turns as it does a stall's.
+- **Seen** (installed Game after `zig build kit-objects`, tutorial 1, scratch profile): the heap beside the camp's
+  fence at camera steps 0, 2 and 3, `zig-out/local-test/heaps/heap05-game-steps.png`. Step 1 and `debris/06` were not
+  seen in the Game.
+- **Not done.** The winter picture (`1w`) keeps its projected turns, as kit views hold no winter state. The model is
+  the picture at step 0 too and is plainer than the 2003 painting. The family's other debris (01 rubble, 04 broken
+  frames, 07 to 09 logs) and the haystack `rick` keep their projected turns.
