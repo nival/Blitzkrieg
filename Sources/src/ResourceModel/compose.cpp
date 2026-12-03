@@ -204,13 +204,15 @@ namespace
 // One half of ComposeSingleObjectPack: the picture packed by the engine's
 // sprite set builder, which draws pass into the packed result around
 // lockedTilesCenter.
-CPtr<IImage> PackSprites( SSpritesPack &pack, IImage *pImage, const CVec2 &zeroPos, const CArray2D<BYTE> &pass, const CVec2 &vLockedTilesCenter, SExportOutcome &outcome )
+CPtr<IImage> PackSprites( SSpritesPack &pack, IImage *pImage, const CVec2 &zeroPos, const CArray2D<BYTE> &pass, const CVec2 &vLockedTilesCenter, SExportOutcome &outcome,
+                          const int nFootDepth = 0 )
 {
 	CSpritesPackBuilder::SPackParameter param;
 	param.pImage = pImage;
 	param.center = CTPoint<int>( zeroPos.x, zeroPos.y );
 	param.lockedTiles = pass;
 	param.lockedTilesCenter = CTPoint<int>( vLockedTilesCenter.x, vLockedTilesCenter.y );
+	param.nFootDepth = nFootDepth;
 	CPtr<IImage> pPacked = CSpritesPackBuilder::Pack( &pack, param, 256, 5 );
 	if ( pPacked == 0 )
 		outcome.szError = "cannot pack the sprites of the picture";
@@ -221,7 +223,8 @@ CPtr<IImage> PackSprites( SSpritesPack &pack, IImage *pImage, const CVec2 &zeroP
 
 bool ComposeSingleObjectPack( const SExportContext &context, const NImageExport::SGamma &gamma, EGFXPixelFormat lowFormat,
                               const std::string &szSprite, const std::string &szShadow, const std::string &szName,
-                              const CVec2 &zeroPos, const CArray2D<BYTE> &pass, const CVec2 &vLockedTilesCenter, SExportOutcome &outcome )
+                              const CVec2 &zeroPos, const CArray2D<BYTE> &pass, const CVec2 &vLockedTilesCenter, SExportOutcome &outcome,
+                              const int nFootDepth )
 {
 	CPtr<IImage> pSpriteImage = NImageExport::LoadPicture( szSprite, outcome );
 	if ( pSpriteImage == 0 )
@@ -237,7 +240,7 @@ bool ComposeSingleObjectPack( const SExportContext &context, const NImageExport:
 	}
 
 	SSpritesPack spritePack;
-	CPtr<IImage> pPackedSprite = PackSprites( spritePack, pSpriteImage, zeroPos, pass, vLockedTilesCenter, outcome );
+	CPtr<IImage> pPackedSprite = PackSprites( spritePack, pSpriteImage, zeroPos, pass, vLockedTilesCenter, outcome, nFootDepth );
 	if ( pPackedSprite == 0 )
 		return false;
 	if ( !NImageExport::SaveCompressedTexture( context, pPackedSprite, szName, gamma, lowFormat, outcome ) ||

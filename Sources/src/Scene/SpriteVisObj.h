@@ -35,7 +35,13 @@ public:
 		SetDir( _nDirection );
 		pAnim->SetDirection( NCameraTurn::ViewDirection( GetDir(), nViewTurn ) );
 	}
-	virtual void STDCALL SetPosition( const CVec3 &_pos ) { SetPos( _pos ); info.pos = _pos; }
+	// Both kinds of sprite keep their place with their picture's data (a pack's
+	// in info2): an object whose picture is changed as it is made (a prop, a
+	// tree or a rock under a turned sun, CMOObject::ShowPicture) has its data
+	// read before it is placed, and the scene's own Update at the same game
+	// time reads nothing again. With info alone moved, such an object was
+	// drawn at the map's origin until the camera turned.
+	virtual void STDCALL SetPosition( const CVec3 &_pos ) { SetPos( _pos ); info.pos = _pos; info2.pos = _pos; }
 	virtual void STDCALL SetPlacement( const CVec3 &pos, const int nDir ) { SetPosition( pos ); SetDirection( nDir ); }
 	virtual void STDCALL SetOpacity( BYTE opacity ) 
 	{ 
@@ -67,6 +73,12 @@ public:
 	{
 		info.nFlatTurn = info2.nFlatTurn = BYTE( nFlatTurn & 3 );
 		info.bMirror = info2.bMirror = bMirror;
+	}
+	virtual void STDCALL SetGroundCast( const bool bCast, const CVec3 &vBase, const CVec3 &vAlong )
+	{
+		info.bCast = info2.bCast = bCast;
+		info.vCastBase = info2.vCastBase = vBase;
+		info.vCastAlong = info2.vCastAlong = vAlong;
 	}
 };
 #endif // __SPRITEVISOBJ_H__

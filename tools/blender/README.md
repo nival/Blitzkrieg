@@ -78,7 +78,11 @@ building:
   and alone into `<variant>_r<j>_s<l>`, which the Game takes before a picture folder's own shadow. Turn 0 at light 0 has no folder of
   its own: the Game casts the shadow of `<variant>` itself.
 
-Each state's packs are composed by `bk-sprite compose-pack`. The ground pictures, `1.xml`, the icon and the name stay what the folder
+Each state's packs are composed by `bk-sprite compose-pack`, a kit view's with `--foot` (`intact` for state 1, `ruin` for 2
+and 3): the picture takes its depth from its own foot line, where the model stands, not from the 1.xml grid, which lies up
+to half a cell off the model's walls, so a fence that ends at a house is hidden where the house's wall begins. A view
+should hold the object only: ground a model carries at its foot shows as a sand patch on other ground and in its own
+shadow, and moves the foot line (the houses of pages 3 to 15 are exported without it). The ground pictures, `1.xml`, the icon and the name stay what the folder
 held; a kit view wins over the mesh render and over a hand model. There are no kit views of a winter: the winter pictures and shadows
 stay the ones `side` made (composed again on the folder's canvas, which a kit view may widen). So a winter map shows the mesh's
 renders under every sun: lit for the light in `_r<j>_l<j>`, for the 2003 light everywhere else, with the mesh's shadows, which fall the
@@ -95,6 +99,7 @@ To see them (the mod is kept out of the installation's `Mods` folder, which is t
 ```
 zig build run-remastered -- kit_views_01.xml
 zig build run-remastered -Dsun-turn=2 -- kit_views_01.xml
+zig build run-remastered -- -remastered=off kit_views_01.xml
 zig build run-remastered-map-editor
 zig build run-remastered-resource-editor
 ```
@@ -103,15 +108,17 @@ or, without the build system, from PowerShell in the checkout (debug install; `r
 
 ```
 $env:BK_MODS_ROOT = "$PWD\zig-out\remastered\mods"
-& "$PWD\zig-out\game\windows\x86_64\debug\Game.exe" -mod=remastered_views kit_views_01.xml
-$env:BK_SUN_TURN = "2"; & "$PWD\zig-out\game\windows\x86_64\debug\Game.exe" -mod=remastered_views kit_views_01.xml; Remove-Item Env:BK_SUN_TURN
+& "$PWD\zig-out\game\windows\x86_64\debug\Game.exe" -mod=remastered_views -remastered=on kit_views_01.xml
+$env:BK_SUN_TURN = "2"; & "$PWD\zig-out\game\windows\x86_64\debug\Game.exe" -mod=remastered_views -remastered=on kit_views_01.xml; Remove-Item Env:BK_SUN_TURN
 & "$PWD\zig-out\game\windows\x86_64\debug\MapEditor.exe" -mod=remastered_views
 & "$PWD\zig-out\game\windows\x86_64\debug\ResourceEditor.exe" -mod=remastered_views
 ```
 
 The mod's `maps/kit_views_01.xml` to `kit_views_22.xml` stand every building of the index on a flat map, nine each in the index's
-order (`kit_views_<nn>_damaged.xml`: at HP 0.3, the damaged state). In the Game switch Remastered on (Options > Settings > Gameplay)
-and turn the camera with `,` and `.`; without it the Game shows turn 0 under the 2003 light. A mission started with Remastered on
+order (`kit_views_<nn>_damaged.xml`: at HP 0.3, the damaged state). `run-remastered` starts the Game with
+`-remastered=on`, which plays that session with Remastered on and leaves the profile's option (Options > Settings > Gameplay) as it
+is; turn the camera with `,` and `.`. With `-remastered=off` after the `--`, or with the option off and no switch, the Game shows
+turn 0 under the 2003 light. A mission started with Remastered on
 picks the turn of its sun at random, another one than the mission before it (also after the Game was closed: the profile remembers
 the last), and keeps it through its saves; the option must be on
 before the mission starts, a mission started without it keeps the 2003 sun. `-Dsun-turn=<0..3>`, or `BK_SUN_TURN` in the
@@ -126,3 +133,36 @@ their `views.json` and with `Data/Buildings`), `zig build install-all` and the t
 `resource-editor-auto-bld`. `zig build camera-turn-kit-review` shoots four of the maps at the four camera steps into
 `zig-out/review/kit-views` as `<map>-sun<t>-step<k>.png`: the European map `kit_views_08` under all four turns of the sun (its
 `-step0` frames are one view under the four suns), the others under one turn each.
+
+## The rocks: kit views of terra objects
+
+The desert rocks (`Data/Objects/TerraObjects/Africa/Summer/A_Mount/01` to `17`) are terra objects: one 2003 picture each, drawn flat
+on the ground, which tips over when the camera turns (review of 2026-11-30: "the rocks need its own models, they are just flipped to
+the side"). A rock with tracked views in `tools/zig/fixtures/bk-views/kit-objects/` (`index.json` and, by its path under
+`Data/Objects`, the files a building's kit views are, one state `1`) stands in the Game instead: `zig build kit-objects` lays the
+views with `bk-views kit <kit-dir> <variant-dir> --own-turns <out-dir>` (each turn's folder starts as the rock's own, as `side` draws
+no turns of a terra object), checks every pack against its view and installs the folders into the mod; the Game then draws such a
+terra object as an object, with a depth and the model's shadow (`CMOObject::bStands`). A rock without views stays the 2003 picture.
+
+The models are made outside the repo, by program, with TRELLIS.2 from the one 2003 picture (the maintainer's pipeline folder
+`rocks`; its README has the steps and the scripts):
+
+- A rock's picture cut out comes back from TRELLIS.2 as a slab, a tenth as thick as long, whatever is done to the cut-out. Shown
+  standing on a round piece of ground (a circle on the Game's ground under the picture's foot, drawn as the 2003 camera sees it) it
+  comes back as a rock on a disc. The disc is the model's ground plane, scale and place; the turn about the upright axis is found by
+  laying the model on the 2003 picture.
+- The disc, and the rim of sand TRELLIS.2 builds at the rock's foot, are cut away: a view holds the object only.
+- The model keeps the texture TRELLIS.2 gave it. Its brightness and hue are set against the 2003 picture by rendering step 0 under
+  the 2003 light and comparing the two where they overlap; no pixel of the picture is laid on the model. The texture's own light and
+  dark is also its relief.
+- The views are rendered as a building's are: four turns under the four suns of the kit's light, each with the shadow the model casts.
+- A drop (`02`, `04`: a face with higher ground behind it, review of 2026-12-02) gets that ground by program (`rock_drop.py`): behind
+  the crest the ground keeps the crest's height for a stretch and then comes down to the level, coloured as the rock's top, lit as
+  level ground, without a shadow of its own. Its lower edge fades out, in the exported view as a pattern of four by four pixels.
+
+A rock with views turns by quarters in the Map Editor (Q and E on a selected one, or before placing it), as a building does: its
+views hold every turn under every light, so the map's `Direction` picks the side and the footprint turns with it. That holds for the
+rocks a 2003 map already has: the editor gives each object the map holds without a link ID one of its own while the map is open.
+
+To take a new export: replace the folders under `tools/zig/fixtures/bk-views/kit-objects/` (and `index.json`), run `zig build
+kit-objects`, and look at a map that holds the rocks (`tutorial\tutorial5.bzm`) at the four camera steps.

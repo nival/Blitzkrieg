@@ -95,9 +95,12 @@ fn roundTrip(arena: std.mem.Allocator, io: std.Io, views: []const u8, sprite: []
         const digits = std.mem.indexOfNone(u8, pack, "0123456789") orelse pack.len;
         if (digits == 0 or !(digits == pack.len or std.mem.eql(u8, pack[digits..], "w"))) continue;
         // A kit folder's states are the kit views of its turn and light, their shadows with them.
+        // A kit view's picture takes its depth from its own foot line (bk-views' kitFoot).
+        var foot: ?[]const u8 = null;
         if (kit) |kit_dir| {
             if (try kitPicture(arena, io, kit_dir, name, pack, a, building.anchor)) {
                 kit_states += 1;
+                foot = bk_views.kitFoot(pack);
                 _ = try kitShadow(arena, io, kit_dir, name, pack, a, building.anchor);
             }
         }
@@ -119,6 +122,7 @@ fn roundTrip(arena: std.mem.Allocator, io: std.Io, views: []const u8, sprite: []
             "--modules",                                modules,
         });
         if (pass.len > 0) try argv.appendSlice(arena, &.{ "--pass", pass, "--locked", locked });
+        if (foot) |f| try argv.appendSlice(arena, &.{ "--foot", f });
         const noise = try picturePath(arena, a, pack, "g");
         if (std.Io.Dir.cwd().access(io, noise, .{})) |_| try argv.appendSlice(arena, &.{ "--noise", noise }) else |_| {}
         _ = try runTool(arena, io, argv.items);

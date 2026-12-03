@@ -72,7 +72,10 @@ const mod_tree = "objects/flora/USSR/summer/_NEW/_Lime";
 /// An object of the map: its objects.xml name, its player (-1 for none), the
 /// ring and eighth it stands at, the pixels around its place its shadow may
 /// reach, and its FrameIndex where the map gives one (a fence's direction).
-const Placed = struct { name: []const u8, player: i32, ring: f64, eighth: u32, reach: [4]i32, frame: ?u32 = null };
+/// `cast`: under a turned light its shadow is cast from its own picture by the
+/// scene's sun (a fence segment since 2026-11-30), not a 2003 shadow laid
+/// turned.
+const Placed = struct { name: []const u8, player: i32, ring: f64, eighth: u32, reach: [4]i32, frame: ?u32 = null, cast: bool = false };
 const ring = 560.0;
 const placed = [_]Placed{
     .{ .name = shed, .player = -1, .ring = 400, .eighth = 6, .reach = .{ -130, -150, 130, 90 } },
@@ -200,15 +203,16 @@ test "the sun stays in the world: shadows of a building, a tank, a tree and a so
 /// Objects whose shadow is a 2003 shadow sprite laid turned with the ground
 /// (the hand test's round 4: "shadows point in the right direction but have a
 /// lit gap which need to be filled with dark"): the lime tree, a hay rick
-/// (a prop), a VillageFence segment and a house drawn by its turns lit by the
-/// camera's light (`_r<k>`, no `_l`), whose shadow is its step-0 one turned.
+/// (a prop) and a house drawn by its turns lit by the camera's light (`_r<k>`,
+/// no `_l`), whose shadow is its step-0 one turned; and a VillageFence
+/// segment, whose shadow at a turned step is cast from its picture (`cast`).
 /// They stand on the odd eighths, off road3d's road, which runs along the AI
 /// axes and is drawn over shadows.
 const gap_ring = 480.0;
 const gap_placed = [_]Placed{
     .{ .name = "_Lime", .player = -1, .ring = gap_ring, .eighth = 1, .reach = .{ -90, -170, 90, 60 } },
     .{ .name = "Rick", .player = -1, .ring = gap_ring, .eighth = 3, .reach = .{ -60, -70, 60, 40 } },
-    .{ .name = "VillageFence", .player = -1, .ring = gap_ring, .eighth = 5, .reach = .{ -60, -60, 60, 50 }, .frame = 0x10001 },
+    .{ .name = "VillageFence", .player = -1, .ring = gap_ring, .eighth = 5, .reach = .{ -60, -60, 60, 50 }, .frame = 0x10001, .cast = true },
     .{ .name = "E_House09_1", .player = -1, .ring = gap_ring, .eighth = 7, .reach = .{ -110, -140, 110, 70 } },
 };
 const gap_house = "Data/Buildings/europe/summer/e_house09_1";
@@ -266,7 +270,11 @@ test "a turned shadow reaches its object's foot: no lit ground between them, as 
             const hidden = if (k == 0) [2]usize{ 0, 0 } else hiddenLit(zero_frames, from, hull, frames, at, k, object.reach);
             try report.print(allocator, "{d} {s}: {d} ({d}); {d} / {d}; {d:.3} ({d:.3}); {d}\n", .{ k, object.name, gap.foot, zero.foot, hidden[0], hidden[1], gap.darkness, zero.darkness, gap.pixels });
             if (k == 0 or gap.pixels < min_shadow_pixels) continue;
-            const share = if (hidden[1] == 0) 0 else @as(f64, @floatFromInt(hidden[0])) / @as(f64, @floatFromInt(hidden[1]));
+            // A cast shadow is the sun's, not the 2003 artist's turned: the hull of
+            // the 2003 shadow is not held to it (the fence's lies behind the fence
+            // at steps 1 and 2 and shows between the pickets). Its foot and its
+            // darkness are.
+            const share = if (hidden[1] == 0 or object.cast) 0 else @as(f64, @floatFromInt(hidden[0])) / @as(f64, @floatFromInt(hidden[1]));
             if (gap.foot > zero.foot + max_foot_gap_growth or share > max_hidden_lit or @abs(gap.darkness - zero.darkness) > max_darkness_change) failed = true;
         }
     }

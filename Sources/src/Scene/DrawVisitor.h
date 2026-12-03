@@ -69,6 +69,7 @@ class CDrawVisitor : public ISceneVisitor
 	CTRect<float> rcScreen;
 	float fSpriteScale;
 	SPlane vViewVolumePlanes[6];
+	CVec3 vSunThrow;											// how far the frame's sun throws a point's shadow on the ground, per unit of its height (world)
 	CDepthOptimizer depthoptimizer;
 	void AddSingleSprite( const SBasicSpriteInfo *pObj, CSpriteVisList *pSprites, WORD wPriority );
 	void AddSingleParticleEffect( IParticleSource *pPS, CParticlesVisMap *pParticles );
@@ -98,7 +99,9 @@ public:
 	CUIObjectsList uiObjects;							// ui objects, divided by levels
 public:
 	CDrawVisitor( const float fAllowedDepth ) 
-		: pCamera( 0 ), fSpriteScale( 1.0f ), depthoptimizer( 100, 75, fAllowedDepth ) {  }
+		: pCamera( 0 ), fSpriteScale( 1.0f ), vSunThrow( VNULL3 ), depthoptimizer( 100, 75, fAllowedDepth ) {  }
+	// The frame's sun, for the shadows cast from pictures (SBasicSpriteInfo's bCast).
+	void SetSunThrow( const CVec3 &_vSunThrow ) { vSunThrow = _vSunThrow; }
 	void Init( ICamera *_pCamera, const SHMatrix &_matrix, const CTRect<short> &_rcScreen, const SPlane *pViewVolumePlanes );
 	void Clear();
 	void Sort();

@@ -43,7 +43,7 @@ const usage: bk_tool.Usage = .{
     \\       bk-views camera <variant-dir>... [--out <camera.json>]
     \\       bk-views inventory <buildings-dir> <out-dir>
     \\       bk-views side <variant-dir> <turns> <out-dir> [<work-dir> | --no-work] [--deps=<file>] [--model=<stem>]
-    \\       bk-views kit <kit-views-dir> <variant-dir> <turned-dir> <out-dir> [--deps=<file>]
+    \\       bk-views kit <kit-views-dir> <variant-dir> (<turned-dir> | --own-turns) <out-dir> [--deps=<file>]
     \\       bk-views holdout <out-dir> <variant-dir>...
     \\       bk-views style <out-dir> <variant-dir> <pictures-dir>...
     \\       bk-views report <inventory.json> <gate.json> <work-root> <out-dir>
@@ -72,6 +72,9 @@ pub fn main(init: std.process.Init) u8 {
 /// in a scratch folder in <out-dir> that is removed when done, as nothing reads them.
 var deps_path: ?[]const u8 = null;
 var no_work = false;
+/// `--own-turns` (kit): the object has no turns of `side` to lay its kit views over, so each turn's
+/// folder starts as the variant's own (`kitCommand`).
+var own_turns = false;
 
 /// The mirror list `--mirror=` names: lines `<family>/<variant>[ <step>...]`,
 /// `#` comments. A listed turn's pictures are written mirrored horizontally
@@ -134,6 +137,8 @@ fn run(ctx: *bk_tool.Context) !void {
                 no_work = true;
             } else if (std.mem.eql(u8, command, "side") and std.mem.startsWith(u8, arg, "--mirror=") and arg.len > "--mirror=".len) {
                 mirror_path = arg["--mirror=".len..];
+            } else if (std.mem.eql(u8, command, "kit") and std.mem.eql(u8, arg, "--own-turns")) {
+                own_turns = true;
             } else if (!std.mem.eql(u8, command, "kit") and std.mem.startsWith(u8, arg, "--model=") and arg.len > "--model=".len) {
                 model_stem = arg["--model=".len..];
             } else try kept.append(ctx.arena, arg);
@@ -162,9 +167,9 @@ fn run(ctx: *bk_tool.Context) !void {
         return sideCommand(ctx, ctx.args[1], ctx.args[2], ctx.args[3], if (ctx.args.len == 5) ctx.args[4] else ctx.args[3]);
     }
     if (std.mem.eql(u8, command, "kit")) {
-        if (ctx.args.len != 5) return error.Usage;
+        if (ctx.args.len != @as(usize, if (own_turns) 4 else 5)) return error.Usage;
         for (ctx.args[1..]) |arg| if (std.mem.startsWith(u8, arg, "-")) return error.Usage;
-        return kitCommand(ctx, ctx.args[1], ctx.args[2], ctx.args[3], ctx.args[4]);
+        return kitCommand(ctx, ctx.args[1], ctx.args[2], if (own_turns) null else ctx.args[3], ctx.args[ctx.args.len - 1]);
     }
     if (std.mem.eql(u8, command, "holdout") or std.mem.eql(u8, command, "style")) {
         const style = std.mem.eql(u8, command, "style");
@@ -4657,12 +4662,26 @@ fn kitOwnPicture(gpa: std.mem.Allocator, all: Packs, name: []const u8, from: [2]
     return null;
 }
 
+/// compose-pack's `--foot` for the kit view of damage state `state`. A kit
+/// view is a model's render, so the picture stands on the ground exactly where
+/// its lowest pixels are, while the folder's 1.xml grid lies up to half a cell
+/// off the model's walls: with the grid's front edge as the picture's depth, a
+/// fence segment that ends between the two was drawn over the wall it ends in,
+/// or cut off before it (review 2026-11-30, "Overlapping of the walls must be
+/// handled"). The intact state takes its foot line as it is; a damaged or
+/// destroyed one, whose rubble lies on the ground before it, no nearer than
+/// half a cell in front of the grid.
+pub fn kitFoot(state: []const u8) []const u8 {
+    return if (state.len > 0 and state[0] == '1') "intact" else "ruin";
+}
+
 /// Composes one state's picture and shadow (and its ground picture, where
 /// given) into the packs `<work>/<name>` and `<work>/<name>s` with
 /// `bk-sprite compose-pack`, as `side` composes a turn: the zero cross, the
 /// folder's 1.xml grid as the pass rows and the locked centre. `what` names
-/// the picture in a failure.
-fn kitCompose(ctx: *bk_tool.Context, sprite_tool: []const u8, work: []const u8, name: []const u8, picture: Image, shadow: Image, ground: ?Image, canvas: KitCanvas, stats: Stats, what: []const u8) !void {
+/// the picture in a failure. `foot` is compose-pack's `--foot` for a kit
+/// view's picture (`kitFoot`), null for any other.
+fn kitCompose(ctx: *bk_tool.Context, sprite_tool: []const u8, work: []const u8, name: []const u8, picture: Image, shadow: Image, ground: ?Image, canvas: KitCanvas, stats: Stats, foot: ?[]const u8, what: []const u8) !void {
     const arena = ctx.arena;
     const locked = lockedCenter(stats.origin);
     try writeOut(ctx, work, "picture.png", try writePng(arena, picture));
@@ -4675,6 +4694,7 @@ fn kitCompose(ctx: *bk_tool.Context, sprite_tool: []const u8, work: []const u8, 
         try std.fmt.allocPrint(arena, "{d},{d}", .{ canvas.zero[0], canvas.zero[1] }), "--force",
     });
     if (stats.passability.len > 0) try argv.appendSlice(arena, &.{ "--pass", try std.mem.join(arena, "/", stats.passability), "--locked", try std.fmt.allocPrint(arena, "{d},{d}", .{ locked[0], locked[1] }) });
+    if (foot) |f| try argv.appendSlice(arena, &.{ "--foot", f });
     if (ground) |g| {
         try writeOut(ctx, work, "ground.png", try writePng(arena, g));
         try argv.appendSlice(arena, &.{ "--noise", try std.fs.path.join(arena, &.{ work, "ground.png" }) });
@@ -4777,7 +4797,7 @@ fn kitFolder(ctx: *bk_tool.Context, sprite_tool: []const u8, work: []const u8, f
         };
         keepShadow(sprite, shadow);
         const ground = kitOwnPicture(arena, packs, ground_name, old, zero, size) catch |err| return ctx.failKey("views.err.read", .{ what, @errorName(err) });
-        try kitCompose(ctx, sprite_tool, work, file.name, sprite, shadow, ground, canvas, stats, what);
+        try kitCompose(ctx, sprite_tool, work, file.name, sprite, shadow, ground, canvas, stats, if (view != null) kitFoot(file.name) else null, what);
         if (!has_shadow) {
             dropPack(ctx, work, shadow_name);
             // The shadow the folder held for a kit state is not the model's.
@@ -4831,14 +4851,14 @@ fn kitShadowFolder(ctx: *bk_tool.Context, sprite_tool: []const u8, work: []const
         const stand_in: Image = .{ .width = size[0], .height = size[1], .pixels = try arena.alloc([4]u8, shadow.pixels.len) };
         @memset(stand_in.pixels, .{ 0, 0, 0, 0 });
         stand_in.pixels[off] = .{ 255, 255, 255, 255 };
-        try kitCompose(ctx, sprite_tool, work, state, stand_in, shadow, null, canvas, stats, what);
+        try kitCompose(ctx, sprite_tool, work, state, stand_in, shadow, null, canvas, stats, null, what);
         dropPack(ctx, work, state);
     };
     for (shown) |view| {
         const picture = onCanvas(arena, view.picture, view.zero, zero, size, true) catch |err| return ctx.failKey("views.err.read", .{ view.path, @errorName(err) });
         const shadow = onCanvas(arena, view.shadow, view.shadow_zero, zero, size, false) catch |err| return ctx.failKey("views.err.read", .{ view.shadow_path, @errorName(err) });
         keepShadow(picture, shadow);
-        try kitCompose(ctx, sprite_tool, work, view.state, picture, shadow, null, canvas, stats, view.shadow_path);
+        try kitCompose(ctx, sprite_tool, work, view.state, picture, shadow, null, canvas, stats, null, view.shadow_path);
         dropPack(ctx, work, view.state);
     }
     try kitInstall(ctx, work, folder);
@@ -4886,24 +4906,36 @@ fn kitPictureFolder(arena: std.mem.Allocator, name: []const u8, turn: usize, lig
 /// views at every camera step under every turn of the sun (CameraTurn.h's
 /// LitModelPath).
 ///
+/// `--own-turns` in place of <turned-dir> is for an object `side` draws no
+/// turns of: a rock, a terra object, which stands unturned in the world and
+/// whose 2003 picture lies flat on the ground (its views are of its model,
+/// tools/zig/fixtures/bk-views/kit-objects). Each turn's folder then starts as
+/// a copy of the variant's own: the Game takes a turn's packs from it and the
+/// object's 1.xml from its own folder, so the copied 1.xml is never read
+/// turned. Such an object has one state and no 2003 shadow; it casts the
+/// views' shadows, at turn 0 under light 0 too.
+///
 /// A kit view that cannot be composed fails the run with its path: a turn
 /// folder or a state the variant lacks, a zero cross far outside, an empty
 /// picture, one too large for an atlas.
-fn kitCommand(ctx: *bk_tool.Context, kit_arg: []const u8, dir_arg: []const u8, turned_arg: []const u8, out_arg: []const u8) !void {
+fn kitCommand(ctx: *bk_tool.Context, kit_arg: []const u8, dir_arg: []const u8, turned_arg: ?[]const u8, out_arg: []const u8) !void {
     const arena = ctx.arena;
     const io = ctx.io;
     const cwd = std.Io.Dir.cwd();
     const kit = try bk_tool.inputPath(arena, kit_arg);
     const dir = try bk_tool.inputPath(arena, dir_arg);
-    const turned = try bk_tool.inputPath(arena, turned_arg);
     const out = try bk_tool.inputPath(arena, out_arg);
     const name = std.fs.path.basename(dir);
 
     try cwd.createDirPath(io, out);
-    const folders = entries(arena, io, turned, .directory) catch return ctx.failKey("views.err.no_dir", .{turned});
-    for (folders) |folder| {
-        if (folder[0] == '.') continue;
-        try copyFolder(ctx, try std.fs.path.join(arena, &.{ turned, folder }), try std.fs.path.join(arena, &.{ out, folder }));
+    var folders: []const []const u8 = &.{};
+    if (turned_arg) |arg| {
+        const turned = try bk_tool.inputPath(arena, arg);
+        folders = entries(arena, io, turned, .directory) catch return ctx.failKey("views.err.no_dir", .{turned});
+        for (folders) |folder| {
+            if (folder[0] == '.') continue;
+            try copyFolder(ctx, try std.fs.path.join(arena, &.{ turned, folder }), try std.fs.path.join(arena, &.{ out, folder }));
+        }
     }
     if (!hasName(folders, name)) {
         try copyFolder(ctx, dir, try std.fs.path.join(arena, &.{ out, name }));
@@ -4930,8 +4962,10 @@ fn kitCommand(ctx: *bk_tool.Context, kit_arg: []const u8, dir_arg: []const u8, t
     for (0..4) |turn| {
         const own = try kitPictureFolder(arena, name, turn, 0);
         const own_path = try std.fs.path.join(arena, &.{ out, own });
-        cwd.access(io, try std.fs.path.join(arena, &.{ own_path, "1.xml" }), .{}) catch
-            return ctx.failKey("views.err.read", .{ views_path, try std.fmt.allocPrint(arena, "NoTurnFolder_{s}", .{own}) });
+        cwd.access(io, try std.fs.path.join(arena, &.{ own_path, "1.xml" }), .{}) catch {
+            if (turned_arg != null) return ctx.failKey("views.err.read", .{ views_path, try std.fmt.allocPrint(arena, "NoTurnFolder_{s}", .{own}) });
+            try copyFolder(ctx, try std.fs.path.join(arena, &.{ out, name }), own_path);
+        };
         for (0..4) |light| {
             if (light != 0) {
                 const lit = try std.fs.path.join(arena, &.{ out, try kitPictureFolder(arena, name, turn, light) });

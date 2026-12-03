@@ -149,6 +149,40 @@ void CDrawVisitor::AddSingleSprite( const SBasicSpriteInfo *pObj, CSpriteVisList
 	ScaleRect( &rcRect, fSpriteScale );
 	pInfo->TurnRect( &rcRect );
 	rcRect.Move( pInfo->relpos.x, pInfo->relpos.y );
+	if ( pInfo->bCast )
+	{
+		// A shadow cast from a picture (a fence segment's): a point of the
+		// picture stands on the upright plane through vCastBase along
+		// vCastAlong, so its offset from the base on the screen is so much of
+		// the plane's ground line and so much of the upright; its shadow lies
+		// as far along the ground line and as far along the sun's throw. That
+		// is one linear map of the screen offset, for the whole picture.
+		CVec3 vBase, vAlong, vUp, vThrow;
+		matrix.RotateHVector( &vBase, pInfo->vCastBase );
+		matrix.RotateHVector( &vAlong, pInfo->vCastBase + pInfo->vCastAlong );
+		matrix.RotateHVector( &vUp, pInfo->vCastBase + V3_AXIS_Z );
+		matrix.RotateHVector( &vThrow, pInfo->vCastBase + vSunThrow );
+		const float fAX = vAlong.x - vBase.x, fAY = vAlong.y - vBase.y;
+		const float fUX = vUp.x - vBase.x, fUY = vUp.y - vBase.y;
+		const float fTX = vThrow.x - vBase.x, fTY = vThrow.y - vBase.y;
+		const float fDet = fAX * fUY - fUX * fAY;
+		pInfo->vCastOrigin.Set( vBase.x, vBase.y );
+		if ( fabs( fDet ) < 1e-6f )
+		{
+			pInfo->fCast[0] = pInfo->fCast[3] = 1.0f;
+			pInfo->fCast[1] = pInfo->fCast[2] = 0;
+		}
+		else
+		{
+			// offset = a * along + u * up, with a = ( x * fUY - y * fUX ) / det and
+			// u = ( y * fAX - x * fAY ) / det; the shadow is a * along + u * throw.
+			pInfo->fCast[0] = ( fAX * fUY - fTX * fAY ) / fDet;
+			pInfo->fCast[1] = ( fTX * fAX - fAX * fUX ) / fDet;
+			pInfo->fCast[2] = ( fAY * fUY - fTY * fAY ) / fDet;
+			pInfo->fCast[3] = ( fTY * fAX - fAY * fUX ) / fDet;
+		}
+		pInfo->CastRect( &rcRect );
+	}
 	if ( rcScreen.IsInside(rcRect) ) 
 	{
 		pInfo->dwCheckFlags = pInfo->dwCheckFlags & 0xffff0000;

@@ -96,13 +96,20 @@ class CSpritesPackBuilder
 		
 		CArray2D<BYTE> lockedTiles;
 		CTPoint<int> lockedTilesCenter;
+		// Where a square's depth comes from. 0: the front edge of the locked
+		// tiles, as the 2003 export had it. 1: the picture's own foot line (the
+		// lowest pixel of each column; a model's rendered view stands on it,
+		// while the locked tiles lie up to half a cell off its walls). 2: the
+		// foot line, but no nearer than half a cell in front of the locked tiles
+		// (a ruin, whose rubble spreads over the ground before it).
+		int nFootDepth;
 		
 		SPackParameter()
-			: pImage( 0 ), center( 0, 0 ), dwMinAlpha( 1 ), lockedTilesCenter( 0, 0 ) {}
+			: pImage( 0 ), center( 0, 0 ), dwMinAlpha( 1 ), lockedTilesCenter( 0, 0 ), nFootDepth( 0 ) {}
 		SPackParameter( const CPtr<IImage> &rpImage, const CTPoint<int> &rCenter, DWORD _dwMinAlpha, const CArray2D<BYTE> &rLockedTiles, const CTPoint<int> &rLockedTilesCenter )
-			: pImage( rpImage ), center( rCenter ), dwMinAlpha( _dwMinAlpha ), lockedTiles( rLockedTiles ), lockedTilesCenter( rLockedTilesCenter ) {}
+			: pImage( rpImage ), center( rCenter ), dwMinAlpha( _dwMinAlpha ), lockedTiles( rLockedTiles ), lockedTilesCenter( rLockedTilesCenter ), nFootDepth( 0 ) {}
 		SPackParameter( const SPackParameter &rPackParameter )
-			: pImage( rPackParameter.pImage ), center( rPackParameter.center ), dwMinAlpha( rPackParameter.dwMinAlpha ), lockedTiles( rPackParameter.lockedTiles ), lockedTilesCenter( rPackParameter.lockedTilesCenter ) {}
+			: pImage( rPackParameter.pImage ), center( rPackParameter.center ), dwMinAlpha( rPackParameter.dwMinAlpha ), lockedTiles( rPackParameter.lockedTiles ), lockedTilesCenter( rPackParameter.lockedTilesCenter ), nFootDepth( rPackParameter.nFootDepth ) {}
 		SPackParameter& operator=( const SPackParameter &rPackParameter )
 		{
 			if( &rPackParameter != this )
@@ -112,6 +119,7 @@ class CSpritesPackBuilder
 				dwMinAlpha = rPackParameter.dwMinAlpha;
 				lockedTiles = rPackParameter.lockedTiles;
 				lockedTilesCenter = rPackParameter.lockedTilesCenter;
+				nFootDepth = rPackParameter.nFootDepth;
 			}
 			return *this;
 		}

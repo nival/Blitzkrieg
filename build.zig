@@ -10457,6 +10457,51 @@ fn addFull3d(b: *std.Build, target: std.Build.ResolvedTarget, views: *std.Build.
         } else false;
         if (!known) std.debug.panic("{s}/{s}: no building of {s} has this path", .{ kit_root, k.path, ids_path });
     };
+    // The objects whose kit views are tracked, by their path under Data/Objects: the rocks (terra objects).
+    // `side` draws no turns of them, so `bk-views kit --own-turns` starts each turn from the object's own
+    // folder; the Game then stands such a terra object in the scene as an object (CMOObject::Create).
+    const object_root = "tools/zig/fixtures/bk-views/kit-objects";
+    b.dependOnFileContents(b.path(object_root ++ "/index.json"));
+    const object_bytes = b.root.root_dir.handle.readFileAlloc(b.graph.io, object_root ++ "/index.json", b.allocator, .limited(8 * 1024 * 1024)) catch |err| @panic(@errorName(err));
+    const object_index = std.json.parseFromSliceLeaky(KitIndex, b.allocator, object_bytes, .{ .ignore_unknown_fields = true }) catch |err| @panic(@errorName(err));
+    const object_step = b.step("kit-objects", "Lay the kit views of every object of tools/zig/fixtures/bk-views/kit-objects (the rocks) over its own folder as its turns with bk-views kit --own-turns, check every pack against its kit view through the engine's reader, and install them into the mod zig-out/remastered/mods/remastered_views (part of kit-views, full3d-mod, camera-turn-mod and install-all)");
+    for (object_index) |o| {
+        const data = b.fmt("Data/Objects/{s}", .{o.path});
+        const parent = std.fs.path.dirname(o.path).?;
+        const name = std.fs.path.basename(o.path);
+        const kit_dir = b.fmt("{s}/{s}", .{ object_root, o.path });
+        const kit = b.addRunArtifact(views);
+        kit.setCwd(b.path("."));
+        setUserRootsForTest(kit, "bk-views-user");
+        kit.addArgs(&.{ "kit", kit_dir, data, "--own-turns" });
+        const shown = kit.addOutputDirectoryArg(name);
+        _ = kit.addPrefixedDepFileOutputArg("--deps=", "deps.d");
+        kit.addFileInput(b.path(sprite_bin));
+        kit.step.dependOn(sprite.install);
+        addPathDir(kit, rootPath(b, "zig-out/bin"));
+        kit.expectExitCode(0);
+        const kit_check = b.addRunArtifact(sprite.roundtrip);
+        kit_check.setCwd(b.path("."));
+        setLeakReportStrict(kit_check);
+        setUserRootsForTest(kit_check, "bk-views-user");
+        kit_check.addArtifactArg(views);
+        kit_check.addArg(rootPath(b, sprite_bin));
+        kit_check.addFileInput(b.path(sprite_bin));
+        kit_check.addArtifactArg(sprite.check);
+        kit_check.addArgs(&.{ module_root, b.fmt("zig-out/local-test/full3d/kit-check/Objects/{s}", .{o.path}), b.fmt("--kit={s}", .{kit_dir}) });
+        kit_check.step.dependOn(sprite.install);
+        for (0..4) |k| for (0..4) |l| {
+            kit_check.addDirectoryArg(shown.path(b, if (l != 0) b.fmt("{s}_r{d}_l{d}", .{ name, k, l }) else if (k != 0) b.fmt("{s}_r{d}", .{ name, k }) else name));
+            if (k + l != 0) kit_check.addDirectoryArg(shown.path(b, b.fmt("{s}_r{d}_s{d}", .{ name, k, l })));
+        };
+        addPathDir(kit_check, rootPath(b, "zig-out/bin"));
+        kit_check.expectExitCode(0);
+        const in_mod = b.addInstallDirectory(.{ .source_dir = shown, .install_dir = .prefix, .install_subdir = b.fmt("remastered/mods/remastered_views/data/objects/{s}", .{parent}) });
+        in_mod.step.dependOn(&kit_check.step);
+        object_step.dependOn(&in_mod.step);
+    }
+    mod.dependOn(object_step);
+    kit_step.dependOn(object_step);
     b.step("full3d-review", "Lay out every model bk-views model3d wrote to zig-out/full3d/models (the full3d-<region> steps) in zig-out/review/full3d.pdf, with full3d.csv and the ranked needs-paint and needs-mesh-fix lists in full3d-ranked.csv").dependOn(&review.step);
     all.dependOn(&review.step);
     return mod;

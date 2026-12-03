@@ -15,6 +15,7 @@
 #include "TurnPreload.h"
 #include "../AILogic/aiconsts.h"
 int CMOObject::nLastMarkerID = 0;
+static bool HasTurns( const std::string &szPath, const int nTurn );
 bool CMOObject::Create( IRefCount *pAIObjLocal, const SGDBObjectDesc *pDescLocal, int nSeason, int nFrameIndex, 
 											  float fNewHP, interface IVisObjBuilder *pVOB, IObjectsDB *pGDB )
 {
@@ -86,6 +87,20 @@ bool CMOObject::Create( IRefCount *pAIObjLocal, const SGDBObjectDesc *pDescLocal
 			pVisObj = pVOB->BuildObject( (pDesc->szPath + "\\1").c_str(), 0, pDesc->eVisType );
 			if ( pVisObj ) 
 				pShadow = pVOB->BuildObject( (pDesc->szPath + "\\1s").c_str(), 0, SGVOT_SPRITE );
+			break;
+		case SGVOGT_TERRAOBJ:
+			pVisObj = pVOB->BuildObject( (pDesc->szPath + "\\1").c_str(), 0, pDesc->eVisType );
+			// A terra object lies flat on the ground: its picture is drawn under
+			// everything and turns with the ground. A rock is no such thing (review
+			// 2026-11-30: "the rocks need its own models, they are just flipped to
+			// the side"): where the data holds its turns (`<folder>_r<k>`, the views
+			// of its model, bk-views kit) it stands in the scene as an object does,
+			// with a depth, and casts the model's shadow.
+			if ( pVisObj && pDesc->eVisType == SGVOT_SPRITE && HasTurns( pDesc->szPath, 1 ) )
+			{
+				bStands = true;
+				pShadow = pVOB->BuildObject( (pDesc->szPath + "\\1s").c_str(), 0, SGVOT_SPRITE );
+			}
 			break;
 		default:
 			pVisObj = pVOB->BuildObject( (pDesc->szPath + "\\1").c_str(), 0, pDesc->eVisType );
@@ -234,7 +249,7 @@ void CMOObject::ApplyCameraTurn()
 	if ( pSprite == 0 || pRPG == 0 )
 		return;
 	const int nLight = NCameraTurn::LightIndex( nCameraTurn );
-	switch ( pDesc->eGameType )
+	switch ( DrawnType() )
 	{
 		case SGVOGT_TERRAOBJ:
 			pSprite->SetScreenTurn( nCameraTurn, false );
@@ -271,8 +286,11 @@ void CMOObject::ApplyCameraTurn()
 				if ( pShadow )
 					pShadow->Update( currTime, true );
 			}
-			else if ( nCameraTurn != 0 && HasTurns( pDesc->szPath, nCameraTurn ) )
+			else if ( ( nCameraTurn != 0 && HasTurns( pDesc->szPath, nCameraTurn ) ) || bStands )
 			{
+				// A standing terra object (a rock, Create) comes this way at step 0
+				// too: under a turned sun it shows turn 0 lit by that light
+				// (`<folder>_r0_l<l>`), where a prop shows its 2003 picture.
 				// A prop whose turns bk-views drew (`<folder>_r<k>`, every prop's
 				// full 3D model): its shape turned, never its picture mirrored
 				// (M006 round 3), lit by the world's sun where `_r<k>_l<l>` is
@@ -280,24 +298,28 @@ void CMOObject::ApplyCameraTurn()
 				// light, drawn as it lies: the 2003 shadow turned with the ground
 				// is another shape's (the artist's picture), and the hull its fill
 				// closes stood off the model as a dark slab.
-				const std::string szModel = NCameraTurn::LitModelPath( pDesc->szPath, nCameraTurn, nLight, NTurnPreload::Exists );
+				// A rock stands turned by its own facing too (its map Direction, the
+				// Map Editor's Q and E), as a building does: its model's views hold
+				// every turn under every light.
+				const int nTurn = bStands ? NCameraTurn::DrawnTurn( NCameraTurn::FacingCounts() ? nFacing : 0, nCameraTurn ) : nCameraTurn;
+				const std::string szModel = NCameraTurn::LitModelPath( pDesc->szPath, nTurn, nLight, NTurnPreload::Exists );
 				// Its shadow alone (`_r<k>_s<l>`, the model flattened on the ground
 				// along the Game's sun, as a vehicle's) is taken before it. Where
 				// the data holds neither, the step-0 shadow of the turn it is with
 				// the world turned back by the sun's turn (its own 2003 shadow
 				// under the 2003 sun), laid on the ground turned by the light index.
-				const std::string szCast = NCameraTurn::ShadowModelPath( pDesc->szPath, nCameraTurn, nLight, NTurnPreload::Exists );
-				const bool bSunLit = szModel != NCameraTurn::ModelPath( pDesc->szPath, nCameraTurn, NTurnPreload::Exists );
+				const std::string szCast = NCameraTurn::ShadowModelPath( pDesc->szPath, nTurn, nLight, NTurnPreload::Exists );
+				const bool bSunLit = szModel != NCameraTurn::ModelPath( pDesc->szPath, nTurn, NTurnPreload::Exists );
 				const bool bAsItLies = !szCast.empty() || bSunLit;
 				const std::string szShadowFolder = !szCast.empty() ? szCast : bSunLit ? szModel :
-					NCameraTurn::ModelPath( pDesc->szPath, NCameraTurn::LaidShadowTurn( nCameraTurn, nLight ), NTurnPreload::Exists );
+					NCameraTurn::ModelPath( pDesc->szPath, NCameraTurn::LaidShadowTurn( nTurn, nLight ), NTurnPreload::Exists );
 				ShowShadow( szShadowFolder );
 				if ( ISpriteVisObj *pShadowSprite = dynamic_cast<ISpriteVisObj*>( pShadow.GetPtr() ) )
 					pShadowSprite->SetScreenTurn( bAsItLies ? 0 : nLight, false );
 				pSprite->SetScreenTurn( 0, false );
-				if ( nCameraTurn == nShownTurn && nLight == nShownLight )
+				if ( nTurn == nShownTurn && nLight == nShownLight )
 					break;
-				nShownTurn = nCameraTurn;
+				nShownTurn = nTurn;
 				ShowPicture( szModel );
 				pVisObj->Update( GetSingleton<IGameTimer>()->GetGameTime(), true );
 			}
@@ -337,20 +359,55 @@ void CMOObject::ApplyCameraTurn()
 				const NTimer::STime currTime = GetSingleton<IGameTimer>()->GetGameTime();
 				if ( ISpriteVisObj *pShadowSprite = dynamic_cast<ISpriteVisObj*>( pShadow.GetPtr() ) )
 				{
-					// Its shadow: the segment's that its direction turned back by
-					// the sun's turn has, laid on the ground turned by the light
-					// index, on its own footprint. Under the 2003 sun its own
-					// segment's, at its place.
-					const int nShadowTurn = NCameraTurn::LaidShadowTurn( nCameraTurn, nLight );
-					const int nShadowFrame = TurnedFenceFrame( pStats, nOwnFrame, nShadowTurn );
-					pShadowSprite->SetScreenTurn( nLight, false );
-					ShiftShadow( FenceShift( pStats, nOwnFrame, nShadowFrame, nShadowTurn ) );
+					// Its shadow under light index 0 (the sun where the picture's
+					// painter had it): the 2003 shadow of the segment drawn, at its
+					// place. Under any other light the shadow the drawn picture casts
+					// (ISpriteVisObj::SetGroundCast): the segment taken as upright on
+					// the middle line of its own footprint, thrown on the ground by
+					// the scene's sun, as a vehicle's is. The 2003 shadow of another
+					// segment laid turned would not do: a wall along world x hides
+					// its shadow at step 0, so its 2003 shadow is the sliver beside
+					// its end, and a row of them turned lay as a row of blobs beside
+					// the wall (review 2026-11-30: "The shadow should be a single
+					// shadow").
+					const bool bCast = nLight != 0;
+					if ( bCast != bShadowCast )
+					{
+						IVisObjBuilder *pVOB = GetSingleton<IVisObjBuilder>();
+						if ( pVOB->ChangeObject( pShadow, ( pDesc->szPath + ( bCast ? "\\1" : "\\1s" ) ).c_str(), 0, SGVOT_SPRITE ) )
+							bShadowCast = bCast;
+					}
+					int nShadowFrame = nFrame;
+					if ( bShadowCast )
+					{
+						const SFenceRPGStats::SSegmentRPGStats *pOwn = 0;
+						for ( int i = 0; i < pStats->stats.size(); ++i )
+						{
+							if ( pStats->stats[i].nIndex == nOwnFrame )
+								pOwn = &pStats->stats[i];
+						}
+						const CVec2 vMiddle = FenceFootprintMiddle( pStats, nOwnFrame );
+						const bool bAlongX = pOwn != 0 && pOwn->passability.GetSizeX() > pOwn->passability.GetSizeY();
+						CVec3 vBase, vAlong;
+						AI2Vis( &vBase, vMiddle.x, vMiddle.y, 0 );
+						AI2Vis( &vAlong, bAlongX ? 1.0f : 0, bAlongX ? 0 : 1.0f, 0 );
+						Normalize( &vAlong );
+						pShadowSprite->SetScreenTurn( 0, false );
+						pShadowSprite->SetGroundCast( true, pVisObj->GetPosition() - vTurnShift + vBase, vAlong );
+						ShiftShadow( vTurnShift );
+					}
+					else
+					{
+						const int nShadowTurn = NCameraTurn::LaidShadowTurn( nCameraTurn, nLight );
+						nShadowFrame = TurnedFenceFrame( pStats, nOwnFrame, nShadowTurn );
+						pShadowSprite->SetGroundCast( false, VNULL3, VNULL3 );
+						pShadowSprite->SetScreenTurn( nLight, false );
+						ShiftShadow( FenceShift( pStats, nOwnFrame, nShadowFrame, nShadowTurn ) );
+					}
 					ISpriteAnimation *pShadowAnim = static_cast<ISpriteAnimation*>( static_cast_ptr<IObjVisObj*>(pShadow)->GetAnimation() );
 					if ( pShadowAnim->GetFrameIndex() != nShadowFrame )
-					{
 						pShadowAnim->SetFrameIndex( nShadowFrame );
-						pShadow->Update( currTime, true );
-					}
+					pShadow->Update( currTime, true );
 				}
 				if ( nFrame == pAnim->GetFrameIndex() )
 					break;
@@ -419,20 +476,22 @@ static void PreloadPicture( const std::string &szFolder, const int nSeason, cons
 // it was made with.
 void CMOObject::PreloadCameraTurn( const int nStep )
 {
-	if ( pDesc->eGameType != SGVOGT_OBJECT || pRPG == 0 || nStep == 0 )
+	if ( DrawnType() != SGVOGT_OBJECT || pRPG == 0 || nStep == 0 )
 		return;
 	const int nLight = NCameraTurn::LightIndex( nStep );
 	if ( NCameraTurn::IsFourSided( pDesc->szPath ) )
 		PreloadPicture( NCameraTurn::FourSidedPath( pDesc->szPath, NCameraTurn::DrawnTurn( NCameraTurn::FacingCounts() ? nFacing : 0, nStep ) ), nSeason, nLight );
 	else if ( HasTurns( pDesc->szPath, nStep ) )
 	{
-		const std::string szModel = NCameraTurn::LitModelPath( pDesc->szPath, nStep, nLight, NTurnPreload::Exists );
+		// A rock's turn there is its own facing's too (ApplyCameraTurn).
+		const int nTurn = bStands ? NCameraTurn::DrawnTurn( NCameraTurn::FacingCounts() ? nFacing : 0, nStep ) : nStep;
+		const std::string szModel = NCameraTurn::LitModelPath( pDesc->szPath, nTurn, nLight, NTurnPreload::Exists );
 		PreloadPicture( szModel, nSeason, nLight );
 		// Its shadow there (ShowShadow): its shadow alone, else the turn's own
 		// where it is lit by the world's sun, else the laid turn's.
-		const std::string szCast = NCameraTurn::ShadowModelPath( pDesc->szPath, nStep, nLight, NTurnPreload::Exists );
-		const std::string szLaid = NCameraTurn::ModelPath( pDesc->szPath, NCameraTurn::LaidShadowTurn( nStep, nLight ), NTurnPreload::Exists );
-		const std::string szShadowFolder = !szCast.empty() ? szCast : szModel != NCameraTurn::ModelPath( pDesc->szPath, nStep, NTurnPreload::Exists ) ? szModel :
+		const std::string szCast = NCameraTurn::ShadowModelPath( pDesc->szPath, nTurn, nLight, NTurnPreload::Exists );
+		const std::string szLaid = NCameraTurn::ModelPath( pDesc->szPath, NCameraTurn::LaidShadowTurn( nTurn, nLight ), NTurnPreload::Exists );
+		const std::string szShadowFolder = !szCast.empty() ? szCast : szModel != NCameraTurn::ModelPath( pDesc->szPath, nTurn, NTurnPreload::Exists ) ? szModel :
 			szLaid != pDesc->szPath ? szLaid : "";
 		if ( !szShadowFolder.empty() && !( nSeason == 1 && NTurnPreload::Warm( szShadowFolder + "\\1ws" ) ) )
 			NTurnPreload::Warm( szShadowFolder + "\\1s" );
@@ -447,7 +506,7 @@ void CMOObject::SetCameraTurn( const int nTurn, IVisObjBuilder *pVOB )
 }
 void CMOObject::Visit( IMapObjVisitor *pVisitor )
 {
-	pVisitor->VisitSprite( pVisObj, pDesc->eGameType, pDesc->eVisType );
+	pVisitor->VisitSprite( pVisObj, DrawnType(), pDesc->eVisType );
 	if ( pShadow ) 
 		pVisitor->VisitSprite( pShadow, SGVOGT_SHADOW, SGVOT_SPRITE );
 }
@@ -462,7 +521,7 @@ int CMOObject::operator&( IStructureSaver &ss )
 	// A fence saved at a turned step shows a turned segment, anything saved
 	// under a turned sun its light and that sun's shadow; at the 2003 view under
 	// the 2003 sun nothing new is written.
-	if ( saver.IsReading() || nCameraTurn != 0 || nFacing != 0 || nShownLight != 0 || !szShownShadow.empty() || !( vShadowShift == VNULL3 ) )
+	if ( saver.IsReading() || nCameraTurn != 0 || nFacing != 0 || nShownLight != 0 || !szShownShadow.empty() || !( vShadowShift == VNULL3 ) || bShadowCast || bStands )
 	{
 		saver.Add( 5, &nCameraTurn );
 		saver.Add( 6, &nOwnFrame );
@@ -473,6 +532,8 @@ int CMOObject::operator&( IStructureSaver &ss )
 		saver.Add( 11, &nShownLight );
 		saver.Add( 12, &szShownShadow );
 		saver.Add( 13, &vShadowShift );
+		saver.Add( 14, &bShadowCast );
+		saver.Add( 15, &bStands );
 	}
 	if ( saver.IsReading() ) 
 		FillActions();
@@ -496,11 +557,11 @@ void CMOObject::FillActions()
 // them.
 void CMOObject::SetPlacement( const CVec3 &vPos, const WORD &wDir )
 {
-	const WORD wSpriteDir = pDesc->eGameType == SGVOGT_OBJECT ? 0 : wDir;
+	const WORD wSpriteDir = DrawnType() == SGVOGT_OBJECT ? 0 : wDir;
 	pVisObj->SetPlacement( vPos + vTurnShift, wSpriteDir );
 	if ( pShadow )
 		pShadow->SetPlacement( vPos + vShadowShift, wSpriteDir );
-	if ( pDesc->eGameType == SGVOGT_OBJECT && NCameraTurn::Facing( wDir ) != nFacing )
+	if ( DrawnType() == SGVOGT_OBJECT && NCameraTurn::Facing( wDir ) != nFacing )
 	{
 		nFacing = NCameraTurn::Facing( wDir );
 		ApplyCameraTurn();
@@ -566,7 +627,7 @@ void CMOObject::AIUpdatePlacement( const SAINotifyPlacement &placement, const NT
 {
 	CVec3 vPos;
 	AI2Vis( &vPos, placement.center.x, placement.center.y, placement.z );
-	if ( pDesc->eGameType == SGVOGT_OBJECT )
+	if ( DrawnType() == SGVOGT_OBJECT )
 	{
 		pVisObj->SetDirection( 0 );
 		if ( NCameraTurn::Facing( placement.dir ) != nFacing )
