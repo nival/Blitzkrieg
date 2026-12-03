@@ -659,9 +659,11 @@ void CTerraMeshStaticObject::GetPlacement( SAINotifyPlacement *pPlacement, const
 // ---------------------------------------------------------------------------
 int NStatsTurn::TurnOf( const SGDBObjectDesc *pDesc, const int nDirection )
 {
-	if ( pDesc == 0 || ( pDesc->eGameType != SGVOGT_BUILDING && pDesc->eGameType != SGVOGT_OBJECT ) )
+	// A terra object too: a rock whose model's views the data holds turns as a
+	// building does (NCameraTurn::StandingTurn; one drawn flat has no turns).
+	if ( pDesc == 0 || ( pDesc->eGameType != SGVOGT_BUILDING && pDesc->eGameType != SGVOGT_OBJECT && pDesc->eGameType != SGVOGT_TERRAOBJ ) )
 		return 0;
-	return NCameraTurn::StandingTurn( pDesc->szPath, pDesc->eGameType == SGVOGT_BUILDING, nDirection );
+	return NCameraTurn::StandingTurn( pDesc->szPath, pDesc->eGameType == SGVOGT_BUILDING || pDesc->eGameType == SGVOGT_TERRAOBJ, nDirection );
 }
 const SObjectBaseRPGStats* NStatsTurn::Turned( const SObjectBaseRPGStats *pStats, const int nTurn )
 {

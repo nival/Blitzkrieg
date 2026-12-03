@@ -133,7 +133,7 @@ bool AddFieldObjectToSession( SEditorSession *pSession, const SMapObjectInfo &rF
 	}
 
 	SMapObjectInfo object = rFilled;
-	object.link.nLinkID = Max( NMapOverlay::NextLinkID( pSession->snapshot ), pSession->nLinkIDFloor );
+	object.link.nLinkID = NextSessionLinkID( *pSession );
 	// The palette add's own rules (AddObjectToSession): whole, no script ID,
 	// linked with nothing.
 	object.nScriptID = -1;
@@ -158,7 +158,7 @@ bool AddFieldObjectToSession( SEditorSession *pSession, const SMapObjectInfo &rF
 		return false;
 	}
 	pSession->byLinkID[object.link.nLinkID] = pAIObject;
-	pSession->nLinkIDFloor = object.link.nLinkID + 1;
+	RaiseLinkIDFloor( pSession, object.link.nLinkID );
 	UpdateSessionWorld( pSession );
 	if ( pnLinkID )
 		*pnLinkID = object.link.nLinkID;
@@ -315,7 +315,7 @@ bool SFieldEdit::Reapply( SEditorSession *pSession )
 			return false;
 		}
 		pSession->byLinkID[addedRecords[i].link.nLinkID] = pAIObject;
-		pSession->nLinkIDFloor = Max( pSession->nLinkIDFloor, addedRecords[i].link.nLinkID + 1 );
+		RaiseLinkIDFloor( pSession, addedRecords[i].link.nLinkID );
 		UpdateSessionWorld( pSession );
 	}
 	if ( updateMap && !updateMap->Reapply( pSession ) )

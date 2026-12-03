@@ -123,7 +123,38 @@ struct SBasicSpriteInfo
 	// nFlatTurn quarter turns. Neither at the 2003 view.
 	BYTE nFlatTurn;
 	bool bMirror;
-	SBasicSpriteInfo( EType _type ) : type( _type ), pTexture( 0 ), dwCheckFlags( 0 ), nFlatTurn( 0 ), bMirror( false ) {  }
+	// A shadow cast from its object's own picture (the Remastered camera turn,
+	// a fence segment's): the sprite is that picture, each pixel taken to stand
+	// on the upright plane through vCastBase along vCastAlong (world), laid on
+	// the ground where the frame's sun throws it and drawn black. The draw
+	// visitor works out the frame's map of a screen offset from vCastOrigin
+	// (fCast, rows; one frame valid only, as relpos).
+	bool bCast;
+	CVec3 vCastBase, vCastAlong;
+	float fCast[4];
+	CVec2 vCastOrigin;
+	SBasicSpriteInfo( EType _type ) : type( _type ), pTexture( 0 ), dwCheckFlags( 0 ), nFlatTurn( 0 ), bMirror( false ), bCast( false ),
+		vCastBase( VNULL3 ), vCastAlong( VNULL3 ), vCastOrigin( VNULL2 ) { fCast[0] = fCast[3] = 1.0f; fCast[1] = fCast[2] = 0; }
+	// Where a screen point goes under the cast (bCast).
+	void CastPoint( float *pfX, float *pfY ) const
+	{
+		const float fX = *pfX - vCastOrigin.x, fY = *pfY - vCastOrigin.y;
+		*pfX = vCastOrigin.x + fCast[0] * fX + fCast[1] * fY;
+		*pfY = vCastOrigin.y + fCast[2] * fX + fCast[3] * fY;
+	}
+	// The box around a screen rectangle cast.
+	void CastRect( CTRect<float> *pRect ) const
+	{
+		float fMinX = 1e30f, fMinY = 1e30f, fMaxX = -1e30f, fMaxY = -1e30f;
+		for ( int i = 0; i < 4; ++i )
+		{
+			float fX = ( i & 1 ) ? pRect->x2 : pRect->x1, fY = ( i & 2 ) ? pRect->y2 : pRect->y1;
+			CastPoint( &fX, &fY );
+			fMinX = Min( fMinX, fX ); fMaxX = Max( fMaxX, fX );
+			fMinY = Min( fMinY, fY ); fMaxY = Max( fMaxY, fY );
+		}
+		pRect->Set( fMinX, fMinY, fMaxX, fMaxY );
+	}
 	// Where a screen offset from the zero cross goes under nFlatTurn: a quarter
 	// turn of the ground takes (dx, dy) to (2 dy, -dx / 2) (the 2003 camera
 	// projects world x to (1, 1/2) and world y to (1, -1/2)).
@@ -295,6 +326,10 @@ interface ISpriteVisObj : public IObjVisObj
 	virtual interface IGFXTexture* STDCALL GetTexture() const = 0;
 	// SBasicSpriteInfo's nFlatTurn and bMirror (the Remastered camera turn).
 	virtual void STDCALL SetScreenTurn( const int nFlatTurn, const bool bMirror ) = 0;
+	// SBasicSpriteInfo's bCast: a shadow sprite that holds its object's picture
+	// is laid as the shadow that picture casts, standing on the upright plane
+	// through vBase along vAlong (world).
+	virtual void STDCALL SetGroundCast( const bool bCast, const CVec3 &vBase, const CVec3 &vAlong ) = 0;
 };
 interface IMeshVisObj : public IObjVisObj
 {

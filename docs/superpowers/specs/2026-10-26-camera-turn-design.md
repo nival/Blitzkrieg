@@ -18,7 +18,9 @@ You need the Game, the Map Editor and the turned building and prop pictures. Fro
    on Linux `BK_MODS_ROOT=$PWD/zig-out/remastered/mods zig-out/game/linux/x86_64/release/Game -mod=remastered_views`.
    `BK_MODS_ROOT` and `-mod=` stay: the mod is 1.3 GiB of generated pictures and the install's `mods` folder is the
    player's and is packaged, so it does not go there, and a Game that loaded it by itself would do so for players.
-3. In the main menu: Options > Settings > Gameplay > **Remastered: On**. Start any mission or custom map.
+3. In the main menu: Options > Settings > Gameplay > **Remastered: On**, or add `-remastered=on` to the Game's
+   command line, which holds for that session and leaves the option as it is (`-remastered=off` for the 2003
+   look; `zig build run-remastered` passes `-remastered=on`). Start any mission or custom map.
 4. Press `.` (period) to turn the view a quarter turn one way and `,` (comma) to turn it back. Four presses come back
    to the 2003 view. Buildings show the side that faces the camera, the ground, units, props, bridges and the minimap
    turn with the view; picking, orders and scrolling follow it. With Remastered off the keys do nothing.
@@ -29,8 +31,9 @@ You need the Game, the Map Editor and the turned building and prop pictures. Fro
 5. The Map Editor turns buildings too: start `zig-out\game\windows\x86_64\debug\MapEditor.exe -mod=remastered_views`
    with the same `BK_MODS_ROOT`, open a map, select a building with the Select tool and press `Q` or `E`: it turns by a
    quarter, shows that side and stands on its turned footprint. Save the map; the Game (Remastered on) draws and plays
-   the building turned. The four-sided props (benches, the France fence, the wooden columns) turn the same way. A
-   building without turned pictures does not turn (the status line says so).
+   the building turned. The four-sided props (benches, the France fence, the wooden columns) turn the same way, and so
+   does a rock that has model views (the desert rocks A_Mount_01 to 08; place one with the Place tool). A building
+   without turned pictures does not turn (the status line says so).
 
 M006 puts M005's building views ([building views](2026-10-25-building-views-design.md)) on the screen: with the
 Remastered option on ([Remastered option](2026-10-25-remastered-option-design.md)) the player turns the Game camera
@@ -114,8 +117,8 @@ tiles onto itself. With Remastered off nothing changes. Each slice appends what 
    (`release` instead of `debug` for an optimized install; on Linux `BK_MODS_ROOT=$PWD/zig-out/remastered/mods
    zig-out/game/linux/x86_64/release/Game -mod=remastered_views`). BK_MODS_ROOT makes that folder the only mods
    folder for the run, so the language mods are not offered then.
-3. Options > Settings > Gameplay > Remastered: On. Start any mission or custom map and press `.` to turn by a
-   quarter; four presses come back to the 2003 view.
+3. Options > Settings > Gameplay > Remastered: On, or `-remastered=on` on the command line. Start any mission or
+   custom map and press `.` to turn by a quarter; four presses come back to the 2003 view.
 
 ## The tier (S01)
 
@@ -2102,3 +2105,271 @@ Run 2026-11-14 on Windows x64 (debug Game of `main` at 8f372bb6a, each tier's te
 starts it): the three tiers pass. Not run: the other tiers that share `runGameWith` (units, state, village, missions,
 full3d, kit), which the change of `camera_turn_game_reads_it.zig` only names the parked cursor's place for; macOS and
 Linux.
+
+## Tutorial 5 by hand: wall shadows and walls over houses (2026-11-30)
+
+The maintainer's hand test of the aircraft tutorial (`tutorial\tutorial5.bzm`, a desert town of kit houses, 453 segments of
+`A_Fence` and the `A_Mount` rocks) with Remastered on, the first on a mission map: "The sand patches inside the shadows
+should not be there", "The shadow should be a single shadow", "the rocks need its own models, they are just flipped to the
+side", "Overlapping of the walls must be handled. There are multiple examples of this."
+
+### A wall's shadow
+
+- **Cause.** Under a turned light a fence segment laid the 2003 shadow of the segment its direction turned back by the
+  sun's turn has, turned with the ground (round 2). A wall along world y throws its 2003 shadow towards the camera, and its
+  sprite holds the whole band. A wall along world x throws it behind itself: the 2003 sprite of such a segment is a sliver
+  beside its end and a line under its foot (`A_Fence` frames 4 to 7), and the fill of round 4 closes it to a small hull.
+  Laid turned, a row of such segments was a row of blobs beside the wall.
+- **Fix (`ISpriteVisObj::SetGroundCast`, `SBasicSpriteInfo::bCast`).** Under a light index other than 0 a fence segment's
+  shadow sprite holds the segment's picture (the pack `1`, the frame drawn), at the picture's place, and is laid as the
+  shadow that picture casts: every pixel is taken to stand on the upright plane through the middle line of the segment's
+  own footprint (`CMOObject::ApplyCameraTurn`), and `CDrawVisitor::AddSingleSprite` maps a screen offset from that line's
+  point, so much of the line and so much of the upright, to as much of the line and as much of the sun's throw on the
+  ground (the frame's view matrix and the scene's sun, the one mesh shadows use). `CastSquare` moves the square's corners
+  and draws it black; the shadow pass darkens a pixel once, so the segments of a wall make one band. The shadow's outline
+  is the wall's own (its ragged top, a broken segment's stump), under every sun at every step. Saved as chunk 14 of
+  `CMOObject`.
+- **Not changed:** light index 0 (the 2003 view under the 2003 sun, and every step whose turn the sun's turn undoes) keeps
+  the 2003 shadow of the segment drawn, which is right there: a wall that hides its shadow shows the sliver. Those shadows
+  are the 2003 artist's, about half as long as the sun of `consts.xml` throws them, so a wall's shadow grows when the
+  light index leaves 0. Flora, props and bridges keep their laid 2003 shadows.
+- **Seen** (`zig-out/local-test/feedback-1130/walls-all.png`, tutorial 5 at world 1309, 6450 under the four turns of the
+  sun at the four steps, debug Game on Windows x64): one band along every wall, on the side the houses' shadows fall to.
+  No tier measures the band yet.
+- **Tier.** `camera-turn-sun-game-reads-it`, "a turned shadow reaches its object's foot", held its VillageFence segment
+  to the hull of its 2003 shadow turned; the cast shadow is not that shape (at steps 1 and 2 it lies behind the fence
+  and shows between the pickets: 36 and 103 pixels), so the segment (`cast`) is now held to its foot (6, 6 and 3 pixels
+  of lit ground against 6 at step 0) and its darkness (0.527 and 0.542 against 0.503) only. The tier passes, as do
+  `camera-turn-world-game-reads-it` and `camera-turn-kit-game-reads-it` (Windows x64, debug Game, 2026-11-30).
+
+### Walls over houses
+
+- **Cause.** A building's picture takes its depth from the front edge of its 1.xml grid (`CSpritesPackBuilder::Pack`: the
+  2003 code also finds the picture's lowest pixel in a square's side columns, and overrides it with the locked tiles'
+  wherever these reach). A kit model stands up to half a cell inside that grid (A_H08, A_H07: 7 to 16 AI units on most
+  sides), and the map's fences run along the grid's edges and into its tiles. A segment that ends inside the grid but
+  before the model's wall lay behind the house's depth and was cut where the house's picture covers it, as if it came out
+  of the wall; where a model stands out over its grid the segment was drawn over the wall. At step 0 a 2003 map hides most
+  of this behind the houses; the other steps show the far sides.
+- **Fix (`SPackParameter::nFootDepth`, `bk-sprite compose-pack --foot intact|ruin`, `bk_views.kitFoot`).** A kit view is
+  a model's render, so it stands on the ground exactly where its lowest pixels are. `bk-views kit` composes a kit view's
+  picture with `--foot`: the depth of a column is the picture's own foot line there. No column lies further up than a
+  neighbour's foot and half the way to it (a wall's base recedes a row in two columns; an eave that hangs over has no
+  foot), and the line goes on so past the picture's sides, so a pack does not depend on its canvas. `intact` (state 1)
+  takes the line as it is; `ruin` (states 2 and 3), whose rubble lies on the ground before the walls, no nearer than half
+  a cell in front of the grid's edge. Every other pack (2003 pictures, mesh renders, winter) keeps the grid.
+- **Held by** `bk-views-roundtrip --kit=`, which composes a kit state again with the same `--foot` and compares the pack
+  byte for byte (all 194 buildings, `zig build camera-turn-mod`, 2026-11-30).
+- **Seen** (`zig-out/local-test/feedback-1130/overlap-before-after.png` and `h07-after.png`, the same spots before and
+  after): a wall that ran half hidden through a house's face now stands whole before it or ends in it, at all four steps.
+  No tier measures it yet.
+
+### Not done
+
+- **The rocks.** `Data/Objects/TerraObjects/Africa/Summer/A_Mount/01` to `17` are terra objects: their pictures turn flat
+  with the ground (S03), right for a dune's edge and wrong for a rock 100 pixels high. Taken up on 2026-12-01, below.
+- **The sand at the foot** of the other 179 buildings' kit views (`tools/blender/README.md`).
+
+## The rocks stand (2026-12-01)
+
+The maintainer on the fourth point of the review above: "We need models, I agree ... Please create the models to the best
+ability you have."
+
+- **Models.** TRELLIS.2 from each rock's one 2003 picture, by program, outside the repo (`tools/blender/README.md`, "The
+  rocks"). A rock's picture cut out comes back as a slab a tenth as thick as long; shown standing on a round piece of the
+  Game's ground it comes back as a rock, and the disc gives the model its ground plane, scale and place. The model keeps
+  the texture TRELLIS.2 gave it; brightness and hue are set against the 2003 picture, nothing of the picture is laid on it.
+- **Views.** `tools/zig/fixtures/bk-views/kit-objects/` (tracked): `index.json` and per rock, by its path under
+  `Data/Objects`, the same files a building's kit views are: `1_<turn>_l<light>.png`, `1_<turn>_s<light>.png`,
+  `views.json`. A rock has one state and no 2003 shadow.
+- **Step.** `bk-views kit <kit-dir> <variant-dir> --own-turns <out-dir>`: `side` draws no turns of a terra object, so each
+  turn's folder starts as a copy of the rock's own; the views are then laid as for a building, the picture's depth from
+  its own foot line (`--foot intact`), and the model's shadow in every folder, turn 0 at light 0 too. `zig build
+  kit-objects` runs it for every rock of the index, makes the round trip of every pack against its kit view
+  (`bk-views-roundtrip --kit=`), and installs the folders into the mod under `data/objects`; `kit-views`, `full3d-mod`,
+  `camera-turn-mod` and `install-all` depend on it.
+- **Game (`CMOObject::bStands`, `DrawnType`).** A terra object whose data holds its turns (`<folder>_r1\1.san`) is made
+  with a shadow sprite and stands in the scene as an object: it goes to the sprite objects' area and not the terra
+  objects', so it is drawn with a depth, among units and houses, and no longer under everything; `ApplyCameraTurn` and
+  `PreloadCameraTurn` take a prop's path for it (the turn of the camera's step, lit by the light index, the model's
+  shadow as it lies), at step 0 too, where under a turned sun it shows `<folder>_r0_l<l>`. Saved as chunk 15. A rock
+  without turns in the data (no mod, or one of those not modelled) is the 2003 terra object, drawn flat.
+- **Not changed:** the rock's 1.xml (its passability and its place are the 2003 ones; the model's foot does not follow the
+  grid, which lies off the 2003 picture as well), the AI, the Map Editor's view of a rock, the other terra objects. The low
+  mounds and scarps `09` to `17` have no views and stay flat: two modelled as a trial came out as the same flat patches.
+- **Found on the way (`CSpriteVisObj::SetPosition`).** Under a turned sun a mission began without its trees, market stalls
+  and (now) rocks at step 0; they appeared with the first turn of the camera. A sprite keeps its place with its picture's
+  data, a pack's in `info2`, and `SetPosition` moved `info` alone. An object whose picture is changed as it is made (the
+  light index is not 0: `CMOObject::ShowPicture`) reads that data in `Create`, before the world places it, and the scene's
+  own `Update` at the same game time reads nothing again, so it was drawn at the map's origin. `SetPosition` now moves
+  both. Seen in `zig-out/local-test/rocks/back-sun1-both.png` (before: the start of tutorial 5 under sun turn 1 against
+  the same view after a full turn of the camera) and `fixed-sun1-both.png` (after: the two alike); the capture of
+  2026-11-30 under that sun (`feedback-1130/walls-sun1-step0.png`) shows the village without its palms.
+- **Which rocks.** The eight tall ones, `01` to `08`: 105 of tutorial 5's 108 rocks. Their outlines lie on the 2003
+  pictures at step 0 by 76 to 91 percent (with the sand TRELLIS.2 builds at the foot; it is cut from the views). Three
+  needed another draw of TRELLIS.2 (`02`, `04`, `05`: the first was a ball or a thin piece). Review sheets:
+  `rocks_20261201.pdf` in the maintainer's reviews folder.
+- **Seen** (`zig-out/local-test/rocks/eight-a-all.png` and `eight-b-all.png`, tutorial 5 at world 522, 4273 and 8464,
+  5425, the four steps under the 2003 sun; `eight-a-sun2-all.png` under sun turn 2; debug Game on Windows x64): every
+  rock of the eight kinds stands at every step, lit by the turned sun where it is turned. Rock 03's mean colour at step 0
+  is within 4 percent of its 2003 picture's in a capture made before it was modelled (`try08-step0.png` against
+  `five-step0.png`, 87/69/32 against 84/67/31). No tier measures it: no tier's map holds a rock.
+- **Known weak points.** Rock 05 is more yellow than the others. Rocks 02 and 04 are thin ridges seen from the side
+  (steps 1 and 3). Rock 06 keeps orange patches from TRELLIS.2's texture. A rock's far sides are in shade at steps 2
+  and 3, as a house's are, and darker than any 2003 picture of a rock.
+
+## Rocks turn in the Map Editor, and the drops (2026-12-02)
+
+The maintainer on the report above: "The thin ridges are tricky. They are not meant to be ridges but drops, so the ground
+should be higher on the upper side than on the lower. Can this be done?", "The low mounds, do they look bad as flat
+patches, or normal?" and "We definitely need the map editor to support the models."
+
+- **What the Map Editor already did** (looked at on 2026-12-02; the report of 2026-12-01 said it laid the rocks flat, which
+  nobody had looked at): started with the mod (`zig build run-remastered-map-editor`) it draws with the Game's own objects,
+  so a rock stands there as in the Game, with its shadow; the Place tool lays a new one and the Select tool takes it. Without
+  the mod it shows the 2003 pictures.
+- **A rock turns by quarters, as a building does.** Q and E did nothing on a rock ("the engine would not take that
+  placement"). Now a terra object whose model's views the data holds turns by a quarter a press, the map keeps the turn as
+  its `Direction`, and the Game with Remastered on draws and lays it turned: `NCameraTurn::StandingTurn` takes a terra
+  object by its pictures as it takes a building (`bByPictures`; `NStatsTurn::TurnOf` and the AI's `AddObject` for a terra
+  object, whose stats are `SObjectRPGStats` and turn by `GetTurned`, the footprint with the picture; the AI keeps the map
+  Direction for the client), `CMOObject` draws turn `DrawnTurn( facing, step )` of a standing rock under the light index
+  (the views hold every turn under every light) and hears the facing as a prop of four sides does, and the bridge's
+  `TurnsByQuarters` and the Place tool's ghost know such a rock. A rock drawn flat (no views) does not turn, as before.
+  With Remastered off, without the mod, and in multiplayer a turned rock is the 2003 one at its 2003 place
+  (`FacingCounts`). One model so gives a map four rocks.
+- **Measured** (`camera-turn-kit-editor-reads-it`, which now holds the rock A_Mount_03 beside the three buildings: laid
+  with `kit --own-turns` into the scratch mod, selected and turned with E to facing 1 in the installed Map Editor): what
+  the editor draws is the fixture's view of turn 1, mean colour difference 0.00; the best other turn 42.52, the 2003
+  picture 38.01 (ceiling 2, margin 10). Seen: a rock placed on tutorial 5 and turned to 0, 90, 180 and 270 degrees
+  (`zig-out/local-test/rocks2/ed-turn3-all.png`), and the saved map at facing 1 in the Game at the four steps
+  (`gturn-all.png`).
+- **Was not done in the editor, see the next section:** a rock that a 2003 map holds could not be selected, with or
+  without the mod. Such a map's terra objects carry link ID 0 (tutorial 5: 1,844 of its 2,645 objects, the 108 rocks
+  among them), and the bridge names an object by its link ID (`TilePickable`, `PickableLink`; M3's decision, `CountIn`'s
+  note). It was the editor's rule for every such object and older than the models; a rock placed in the editor has a
+  link ID and is selected, moved, turned and deleted as anything else.
+- **The low mounds `09` to `17`** stay flat. Looked at in the Game (tutorial 5 holds one each of 14, 16 and 17 at world
+  1790, 8330; `mounds-all.png`, the four steps): a patch of red earth on the sand that turns with the ground, as the
+  dunes' and the dry soil's patches around it do; nothing of it stands, so nothing tips over.
+- **The drops (`02`, `04`).** Their 2003 pictures show a face and above it the sand of higher ground, fading out; on the
+  Game's level ground a picture can end high and a model cannot, and TRELLIS.2 made the face with a thin cap, a ridge from
+  the side. The ground behind the crest is now built by program (the pipeline's `rock_drop.py`; `tools/blender/README.md`):
+  seen from above, every point behind the rock takes the height of the rock's top where it left it, stays level for the
+  first part of its reach and comes down to the ground; to the sides the reach shortens to nothing. It is coloured as the
+  rock's own top, lit mostly as level ground (the Game lights its terrain alike on every side of a rise; lit as a slope
+  it stood grey beside the sand where the sun was behind it), casts no shadow of its own, and fades out at its lower
+  edge, thinned out in a pattern of four by four pixels, as the 2003 pictures fade their sand (a Game picture has no
+  half-clear pixels). The ridge views of 2026-12-01 are kept in the pipeline (`export_ridge_20261201`).
+- **The drops as seen in the Game** (`zig-out/local-test/rocks2/drop-a-all.png`, tutorial 5 at world 750, 3100 under the
+  2003 sun, and `drop-b-all.png` at 7270, 3040 under sun turn 2; the four steps each): at step 0 the face has its ground
+  behind it, as the 2003 picture has. At the other steps the raised ground is a smooth mound of its own tint on the
+  terrain: it is a picture of sand laid over terrain that has another texture and the mission's own shade, and under sun
+  turn 2 it is darker than the sand around it; one view of rock 02 shows the terrain through a gap between the cap and
+  the raised ground. A trial for the maintainer to judge, not an approved look. What would make the higher ground look
+  like ground is the terrain itself raised behind the face (its own texture and shade): not done, as it changes the
+  ground of a 2003 map, and that is the maintainer's decision.
+- **Tiers run** (debug, Windows x64, one at a time, after the last engine change): `camera-turn-kit-editor-reads-it`,
+  `camera-turn-kit-game-reads-it`, `camera-turn-editor-game-reads-it`, `camera-turn-world-game-reads-it`,
+  `map-editor-smoke`, `map-editor-auto` and `test-editor-bridge` (107 minutes, in the background and waited for) exit 0.
+  `zig build kit-objects` lays all eight rocks, every pack through the round trip. Not run: the other camera-turn and
+  Map Editor tiers, the Resource Editor's, macOS and Linux.
+
+## The drops are kept, and a 2003 map's own objects get an ID in the Map Editor (2026-12-02)
+
+The maintainer on the report above: "This version looks good keep it. Give it an id, please. We are in remastered waters
+so we can make massive changes to improve the game."
+
+- **The drops `02` and `04` are approved as they stand** (the third version of `rock_drop.py`, in the kit-objects
+  fixtures and the mod). The ridge views of 2026-12-01 stay in the pipeline only as a record.
+- **Every object a map holds under link ID 0 gets an ID of its own when the Map Editor opens the map**
+  (`NMapOverlay::LendLinkIDs`, called by `InstallMapInSession` on the snapshot before the working copy and the engine are
+  built from it; counted up from 65,536 above the map's next free ID, plain objects first, then scenario objects, each
+  list in its own order). The snapshot, the working copy, the engine's link table and the records the editor reads all
+  hold it, so such an object is picked by a click and by both rubber bands, moved, turned, deleted and restored as any
+  other. On tutorial 5 that is 1,844 of 2,645 objects, the 108 rocks among them.
+- **A new object is numbered as before.** The lent IDs lie far above the map's own and do not count for the ID an added
+  object, span, fence piece or trench piece takes (`NextSessionLinkID`, `NMapOverlay::NextLinkID` with the lent ones; the
+  session's floor passes them over, `RaiseLinkIDFloor`). The first version lent from one above the map's highest ID,
+  and an added object then took an ID above the lent ones: slice 1 of `test-editor-bridge` failed five checks
+  (`TestObjectEdits` "the two paths agree on the link ID" and three saves that differed from the overlay's own map). A
+  saved map now holds the IDs the editor wrote before the change.
+- **A save takes the lent IDs back** (`NMapOverlay::TakeBackLinkIDs` on a copy of the snapshot in `SaveSessionMap`; the
+  session keeps its names): a record still holding a lent ID that nothing in the map names is written under 0 again, at
+  whatever place and facing it has now. So a map opened and saved without a change is still the same bytes, and a turned
+  rock changes one field of one record. A lent ID something names by then (another object's `nLinkWith`, a start
+  command's unit or target, a reserve position's gun or truck, a bridge, a trench) stays the object's own and is written.
+  The file needs no ID for a rock: its place and `Direction` are in its own record, and scripts name objects by script
+  ID. This is less than the report offered ("changes those records when the map is saved"), chosen because nothing is
+  lost by it and the editor's oldest promise, the unchanged save, holds.
+- **Not changed:** a link ID above 0 that several records share. No ID is lent (a reference to it could mean any of
+  them), an edit is refused as before (`RefuseSharedLinkID`), and the engine asserts on the second of them in a debug
+  build ("Repeated link"). Whether a shipped map holds one outside a bridge's spans was not looked at.
+- **A click on the ground selected the ground patch that lies there** (as built on 2026-12-02; changed the day after,
+  see the next section). Sand, snow, grass and dirt patches are terra
+  objects too and answer a click as the rocks do, and as a patch laid with the Place tool always did (it has a link ID).
+  Seen on coldwinter: a click 40 pixels left of and 120 above the view's centre takes the snow patch `W_Snow02`
+  (`zig-out/local-test/rocks2/ids3c-click.png`, link ID 65,795), where it took nothing before. The scene's pick lists units, then
+  buildings and props, then terra objects (`CScene::Pick`, read in the source, not measured), so a patch answers only
+  where nothing else is under the cursor. The Map Editor's smoke script (`smoke.zig`), which four tiers start with,
+  clicked that very spot as bare ground; its spots were measured again on a 20-pixel grid and moved (`place_at`,
+  `placed_pick`, `drag_via`, `drag_to`, `empty_ground`).
+- **Proved:** `test-map-files` (`TestLentLinkIDs`: every 0 lent, in order, others kept; all taken back gives the map as
+  it was; one of each kind of reference keeps its ID and a moved one goes back to 0) and `test-editor-bridge`
+  (`TestLentLinkIDs`, in place of `TestSharedLinkIDIsReadOnly`, whose shared ID was 0: no record of open arnheim is under
+  0, the engine holds each under its ID, one moves, deletes, comes back, the save equals the file with that one
+  record moved, and an object added beside them takes the map's own next ID; `TestObjectsReadBack` expects the lent IDs
+  in file order). Seen: tutorial 5's own A_Mount_07 selected with the Ctrl band in the installed Map Editor with the mod
+  (link ID 66,432 in the Properties panel), turned to 90 and 180 degrees with E
+  (`zig-out/local-test/rocks2/ids3-all.png`); the save differs from an unchanged save of the same map in one byte,
+  that rock's `Direction` (0 to 0x8000), and both saves are the same bytes the first version's numbering wrote.
+- **Run on Windows x64 (debug) after the last change, all passed:** `test-map-files`, `test-editor-bridge` in its five
+  slices (`-Deditor-bridge-shard=1` to `5`), `install-game install-map-editor`, `test-editor-core`,
+  `test-map-editor-view`, `-panels`, `-testlaunch`, `-auto`, `test-map-editor-engine`, `map-editor-host-check`,
+  `map-editor-smoke`, `map-editor-auto`, `map-editor-auto-m2`, `map-editor-m3-auto`, `map-editor-game-reads-it-m3` and
+  `camera-turn-kit-editor-reads-it`. **Not run:** the bridge test's other steps (`test-editor-bridge-m2-sweep` among
+  them), the other camera-turn tiers, the Resource Editor's tiers, macOS and Linux.
+
+## Ground patches answer Alt only (2026-12-03)
+
+The maintainer on the report above, asked whether the patches should stay clickable: "what about single click but with a
+key pressed, so single click selects nothing but <modifier> + click selects?", and then: "What about a band, can we
+choose to select the patches or not?"
+
+- **The rule: Alt means "ground patches too".** In the Select tool a plain click passes a ground patch over (the click
+  clears the selection, a drag from there opens the rubber band and moves nothing), and Alt + click takes it. A rubber
+  band leaves the patches out of what it selects and takes them too when Alt is held as the button is let go; the Ctrl
+  band, by tiles, the same with Ctrl + Alt. Alt counts at the release because Alt at the press, on a patch, takes that
+  patch and starts moving it.
+- **Why Alt:** Ctrl toggles a member and starts the tile band; the Select tool reads no Shift (the first answer to the
+  maintainer said Shift extends the selection, after a comment in `view.zig`; the tool has no such path, and the answer
+  was corrected); the Heights and Damage tools use Alt + left as the middle button, which stays.
+- **What a ground patch is:** a terra object that blocks no tile, by its stats' passability (`IsGroundPatch`,
+  `IsGroundPatchLink` in `EditorBridge/session.cpp`). Counted over the 273 stats files under
+  `Data/Objects/TerraObjects`: the sand, snow, grass, dirt, soil, flower, water and shell-hole families block nothing;
+  the rocks (`Mount`, 17 of 17), stones, banks, coasts, dunes and jetties all block; `Ravine` (40 block, 7 do not),
+  `Big`, `Little`, `Garbage`, `Lightgrass` and `Planking` hold both kinds. So a rock answers a plain click with the mod
+  and without it.
+- **How:** the pick answers twice (`BkEditorObjectAndSolidAt`: the first object under the point as `BkEditorObjectAt`
+  answers it, and the first that is not a patch, so a rock a patch lies over still answers), the pointer carries both
+  (`tools.Pointer.object`, `.solid`, `.alt`, `selectable()`), and the bands' answers and the right click's cycle are
+  filtered in the tool (`Selector.withoutGround`, `BkEditorIsGroundPatch`). No other tool reads the difference.
+- **Changed with it:** a patch laid with the Place tool, which a plain click took until now, needs Alt as the map's
+  own do.
+- **Proved:** `test-editor-core` ("a plain click passes a ground patch over, and Alt takes it": click, drag, both
+  bands, a tank under a patch); `test-editor-bridge` (`TestGroundPatchesArePassedOver` on coldwinter: no snow record
+  is ever the solid answer, only a terra object is passed over, `BkEditorIsGroundPatch` says patch exactly of the
+  answers passed over and of every snow record); and the smoke script on the real engine, four more steps on
+  coldwinter's snow patch `W_Snow02`: a plain click on it clears the selection, Alt + click selects it, a rubber band
+  over trees and patches selects the ones that stand and no patch, and the same band let go with Alt held selects
+  those and the patches.
+- **Seen:** the click of 2026-12-02 again, 40 pixels left of and 120 above the centre on coldwinter: nothing is
+  selected (`zig-out/local-test/rocks2/ids5c-click.png`), where the day before it took `W_Snow02`
+  (`ids3c-click.png`). The scripted run has no Alt for a click, so the Alt side is the smoke script's and the tests'.
+- **Run on Windows x64 (debug) with both changes, all passed:** `test-editor-bridge` in its five slices,
+  `install-game install-map-editor`, `test-editor-core`, `test-map-editor-view`, `-panels`, `-testlaunch`, `-auto`,
+  `test-map-editor-engine`, `map-editor-host-check`, `map-editor-smoke`, `map-editor-auto`, `map-editor-auto-m2`,
+  `map-editor-m3-auto`, `map-editor-game-reads-it-m3` and `camera-turn-kit-editor-reads-it` (a comment in
+  `commands.zig` changed after the first ten of them). **Not run again:** `test-map-files` (the map file code is as
+  it passed on 2026-12-02). **Not run:** the bridge test's other steps, the other camera-turn tiers, the Resource
+  Editor's tiers, macOS and Linux.

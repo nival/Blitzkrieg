@@ -3647,13 +3647,13 @@ pub fn build(b: *std.Build) void {
     if (target.result.abi == .msvc) {
         addMsvcLibraryPaths(b, keys_game_module, toolchain);
     }
-    const keys_game_tests = b.addTest(.{ .root_module = keys_game_module, .filters = &.{ "the config readers", "the turn keys turn the camera" } });
+    const keys_game_tests = b.addTest(.{ .root_module = keys_game_module, .filters = &.{ "the config readers", "the turn keys turn the camera", "the command line's -remastered=on" } });
     const keys_game_run = b.addRunArtifact(keys_game_tests);
     keys_game_run.setCwd(b.path("."));
     keys_game_run.setEnvironmentVariable("BK_VIEWS_GAME", rootPath(b, b.fmt("{s}/{s}", .{ stage_root, stage_game_name })));
     keys_game_run.has_side_effects = true;
     keys_game_run.step.dependOn(install_game_step);
-    const keys_game_step = b.step("camera-turn-keys-game-reads-it", "Set Remastered on the real Game's settings screen and press the camera turn keys on the second tutorial's map with a profile whose config was written before the keys were swapped: each press turns the view a quarter, and the older binds are dropped from the config");
+    const keys_game_step = b.step("camera-turn-keys-game-reads-it", "Set Remastered on the real Game's settings screen and press the camera turn keys on the second tutorial's map with a profile whose config was written before the keys were swapped: each press turns the view a quarter, and the older binds are dropped from the config; then -remastered=on and -remastered=off on the command line: each decides its session against the profile's option, which the config keeps");
     keys_game_step.dependOn(&keys_game_tests.step);
     if (test_mode == .run) keys_game_step.dependOn(&keys_game_run.step);
 
@@ -3763,7 +3763,7 @@ pub fn build(b: *std.Build) void {
     editor_kit_views_run.has_side_effects = true;
     editor_kit_views_run.step.dependOn(bk_views_step);
     editor_kit_views_run.step.dependOn(bk_sprite.install);
-    const editor_kit_views_step = b.step("camera-turn-kit-editor-reads-it", "Lay the kit views of E_House01_1, A_H07_1 and E_WB_01 over their turns with bk-views side and kit into a scratch mod, open a map of them in the installed Map Editor with that mod, turn two with E, and measure that the side the editor draws of each is its kit view's fixture picture and not the turn bk-views side drew; the shots stay in zig-out/local-test/camera-turn/kit-editor");
+    const editor_kit_views_step = b.step("camera-turn-kit-editor-reads-it", "Lay the kit views of E_House01_1, A_H07_1 and E_WB_01 over their turns with bk-views side and kit, and the rock A_Mount_03's as its turns (kit --own-turns), into a scratch mod, open a map of them in the installed Map Editor with that mod, turn three with E, and measure that the side the editor draws of each is its kit view's fixture picture and not the turn bk-views side drew (the rock: not its 2003 picture); the shots stay in zig-out/local-test/camera-turn/kit-editor");
     editor_kit_views_step.dependOn(&editor_kit_views_tests.step);
     if (test_mode == .run) editor_kit_views_step.dependOn(&editor_kit_views_run.step);
 
@@ -5586,7 +5586,10 @@ pub fn build(b: *std.Build) void {
     // The Game and the editors started with the Remastered views mod of camera-turn-mod, which is kept out of
     // the installation's mods folder (tools/blender/README.md): BK_MODS_ROOT names zig-out/remastered/mods and
     // -mod=remastered_views the mod. Arguments after `--` go to the program, e.g. a map of the mod:
-    // `zig build run-remastered -- kit_views_01.xml`. A mission started with Remastered on picks the turn its sun
+    // `zig build run-remastered -- kit_views_01.xml`. The Game is started with -remastered=on, so the views show
+    // without a visit to the settings screen and the profile's own option stays as it is; the last switch given
+    // wins, so `zig build run-remastered -- -remastered=off kit_views_01.xml` shows the same map as 2003 drew it.
+    // A mission started with Remastered on picks the turn its sun
     // stands at, another one each time (Sources/src/Main/SunTurn.h); -Dsun-turn=<0..3> starts the Game with
     // BK_SUN_TURN set, which forces that turn (0 is the 2003 sun).
     const run_sun_turn = b.option(u8, "sun-turn", "The turn of the sun (0 to 3, 0 where 2003 had it) run-remastered forces on every mission instead of the random pick (BK_SUN_TURN)");
@@ -5594,7 +5597,7 @@ pub fn build(b: *std.Build) void {
         if (forced > 3) std.debug.panic("-Dsun-turn={d}: the sun has the turns 0 to 3", .{forced});
     }
     for ([_][4][]const u8{
-        .{ "run-remastered", "install-game", stage_game_name, "Install the Game, make the Remastered views mod (camera-turn-mod) and start the Game with it: the buildings' kit views and the turned props at every camera step under the mission's sun (Remastered on in Options > Settings > Gameplay; , and . turn the camera; each mission picks another turn of the sun, -Dsun-turn=<0..3> forces one)" },
+        .{ "run-remastered", "install-game", stage_game_name, "Install the Game, make the Remastered views mod (camera-turn-mod) and start the Game with it: the buildings' kit views and the turned props at every camera step under the mission's sun (started with -remastered=on, `-- -remastered=off` plays the 2003 look; , and . turn the camera; each mission picks another turn of the sun, -Dsun-turn=<0..3> forces one)" },
         .{ "run-remastered-map-editor", "install-map-editor", b.fmt("MapEditor{s}", .{target.result.exeFileExt()}), "Install MapEditor, make the Remastered views mod (camera-turn-mod) and start MapEditor with it" },
         .{ "run-remastered-resource-editor", "install-resource-editor", b.fmt("ResourceEditor{s}", .{target.result.exeFileExt()}), "Install ResourceEditor, make the Remastered views mod (camera-turn-mod) and start ResourceEditor with it" },
     }) |program| {
@@ -5602,6 +5605,7 @@ pub fn build(b: *std.Build) void {
         const start = b.addSystemCommand(&.{ rootPath(b, b.fmt("{s}/{s}", .{ stage_root, program[2] })), "-mod=remastered_views" });
         start.setCwd(b.path(stage_root));
         start.setEnvironmentVariable("BK_MODS_ROOT", rootPath(b, "zig-out/remastered/mods"));
+        if (std.mem.eql(u8, program[0], "run-remastered")) start.addArg("-remastered=on");
         if (run_sun_turn) |forced| {
             if (std.mem.eql(u8, program[0], "run-remastered")) start.setEnvironmentVariable("BK_SUN_TURN", b.fmt("{d}", .{forced}));
         }
@@ -10453,6 +10457,51 @@ fn addFull3d(b: *std.Build, target: std.Build.ResolvedTarget, views: *std.Build.
         } else false;
         if (!known) std.debug.panic("{s}/{s}: no building of {s} has this path", .{ kit_root, k.path, ids_path });
     };
+    // The objects whose kit views are tracked, by their path under Data/Objects: the rocks (terra objects).
+    // `side` draws no turns of them, so `bk-views kit --own-turns` starts each turn from the object's own
+    // folder; the Game then stands such a terra object in the scene as an object (CMOObject::Create).
+    const object_root = "tools/zig/fixtures/bk-views/kit-objects";
+    b.dependOnFileContents(b.path(object_root ++ "/index.json"));
+    const object_bytes = b.root.root_dir.handle.readFileAlloc(b.graph.io, object_root ++ "/index.json", b.allocator, .limited(8 * 1024 * 1024)) catch |err| @panic(@errorName(err));
+    const object_index = std.json.parseFromSliceLeaky(KitIndex, b.allocator, object_bytes, .{ .ignore_unknown_fields = true }) catch |err| @panic(@errorName(err));
+    const object_step = b.step("kit-objects", "Lay the kit views of every object of tools/zig/fixtures/bk-views/kit-objects (the rocks) over its own folder as its turns with bk-views kit --own-turns, check every pack against its kit view through the engine's reader, and install them into the mod zig-out/remastered/mods/remastered_views (part of kit-views, full3d-mod, camera-turn-mod and install-all)");
+    for (object_index) |o| {
+        const data = b.fmt("Data/Objects/{s}", .{o.path});
+        const parent = std.fs.path.dirname(o.path).?;
+        const name = std.fs.path.basename(o.path);
+        const kit_dir = b.fmt("{s}/{s}", .{ object_root, o.path });
+        const kit = b.addRunArtifact(views);
+        kit.setCwd(b.path("."));
+        setUserRootsForTest(kit, "bk-views-user");
+        kit.addArgs(&.{ "kit", kit_dir, data, "--own-turns" });
+        const shown = kit.addOutputDirectoryArg(name);
+        _ = kit.addPrefixedDepFileOutputArg("--deps=", "deps.d");
+        kit.addFileInput(b.path(sprite_bin));
+        kit.step.dependOn(sprite.install);
+        addPathDir(kit, rootPath(b, "zig-out/bin"));
+        kit.expectExitCode(0);
+        const kit_check = b.addRunArtifact(sprite.roundtrip);
+        kit_check.setCwd(b.path("."));
+        setLeakReportStrict(kit_check);
+        setUserRootsForTest(kit_check, "bk-views-user");
+        kit_check.addArtifactArg(views);
+        kit_check.addArg(rootPath(b, sprite_bin));
+        kit_check.addFileInput(b.path(sprite_bin));
+        kit_check.addArtifactArg(sprite.check);
+        kit_check.addArgs(&.{ module_root, b.fmt("zig-out/local-test/full3d/kit-check/Objects/{s}", .{o.path}), b.fmt("--kit={s}", .{kit_dir}) });
+        kit_check.step.dependOn(sprite.install);
+        for (0..4) |k| for (0..4) |l| {
+            kit_check.addDirectoryArg(shown.path(b, if (l != 0) b.fmt("{s}_r{d}_l{d}", .{ name, k, l }) else if (k != 0) b.fmt("{s}_r{d}", .{ name, k }) else name));
+            if (k + l != 0) kit_check.addDirectoryArg(shown.path(b, b.fmt("{s}_r{d}_s{d}", .{ name, k, l })));
+        };
+        addPathDir(kit_check, rootPath(b, "zig-out/bin"));
+        kit_check.expectExitCode(0);
+        const in_mod = b.addInstallDirectory(.{ .source_dir = shown, .install_dir = .prefix, .install_subdir = b.fmt("remastered/mods/remastered_views/data/objects/{s}", .{parent}) });
+        in_mod.step.dependOn(&kit_check.step);
+        object_step.dependOn(&in_mod.step);
+    }
+    mod.dependOn(object_step);
+    kit_step.dependOn(object_step);
     b.step("full3d-review", "Lay out every model bk-views model3d wrote to zig-out/full3d/models (the full3d-<region> steps) in zig-out/review/full3d.pdf, with full3d.csv and the ranked needs-paint and needs-mesh-fix lists in full3d-ranked.csv").dependOn(&review.step);
     all.dependOn(&review.step);
     return mod;

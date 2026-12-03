@@ -54,6 +54,34 @@ int NextLinkID( const SLoadMapInfo &rMap );
 // and finds nothing. Not the same as what refuses a delete: see DeleteObject.
 void FindReferences( const SLoadMapInfo &rMap, int nLinkID, std::vector<std::string> *pReferences );
 
+// A 2003 map holds most of what lies on its ground - rocks, river banks,
+// patches of sand - under link ID 0, "no link ID": on tutorial 5 that is 1,844
+// of 2,645 objects, every rock among them. A link ID is the only name the
+// editor has for an object, so those could be seen and never selected
+// (2026-12-02). LendLinkIDs gives each such record an ID of its own, counted up
+// in the lists' own order from LENT_LINK_ID_GAP above NextLinkID, and answers
+// how many; pLent receives them, sorted. The gap keeps the lent IDs out of the
+// way of the IDs new objects take (NextLinkID with the lent ones, below), so an
+// added object is numbered as it was before any ID was lent and a saved map
+// holds the IDs it always held. A link ID above 0 that several records share is
+// left alone: a reference to it could mean any of them.
+const int LENT_LINK_ID_GAP = 65536;
+int LendLinkIDs( SLoadMapInfo *pMap, std::vector<int> *pLent );
+// NextLinkID for a map that holds lent IDs: one above every link ID in use
+// that is not a lent one. Should the map's own IDs ever come within
+// LENT_LINK_ID_BATCH of the lent ones - a tool takes that many in a row at
+// most - the answer is one above everything instead.
+const int LENT_LINK_ID_BATCH = 4096;
+int NextLinkID( const SLoadMapInfo &rMap, const std::vector<int> &rLent );
+// What a save does with them: 0 goes back into every record that still holds a
+// lent ID nothing in the map refers to, so a map opened and saved without a
+// change stays the same bytes and a moved rock is written as the file had it,
+// at its new place. A lent ID something now refers to - a passenger's
+// nLinkWith, a start command, a reserve position, a bridge, a trench - is the
+// object's own from then on and is written. Answers how many went back. rLent
+// is sorted, as LendLinkIDs fills it.
+int TakeBackLinkIDs( SLoadMapInfo *pMap, const std::vector<int> &rLent );
+
 bool AddObject( SLoadMapInfo *pMap, const SAddObject &rAdd, int *pnLinkID );
 bool MoveObject( SLoadMapInfo *pMap, const SMoveObject &rMove );
 // What deleting an object changed besides the object, in the order it was

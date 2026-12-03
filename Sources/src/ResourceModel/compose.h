@@ -71,9 +71,12 @@ CVec2 Origin2DPosition( const SGroundCamera &camera, const CVec2 &vOrigin );
 // the frame's m_nLowFormat: ARGB1555 for an object or building, ARGB4444 for
 // a fence. Both pictures are read and compared before anything is written, so
 // a failed compose leaves nothing behind (MFC wrote the sprite half first).
+// nFootDepth is CSpritesPackBuilder::SPackParameter's: where the picture's
+// squares take their depth from (0: the locked tiles, as the export did).
 bool ComposeSingleObjectPack( const SExportContext &context, const NImageExport::SGamma &gamma, EGFXPixelFormat lowFormat,
                               const std::string &szSprite, const std::string &szShadow, const std::string &szName,
-                              const CVec2 &zeroPos, const CArray2D<BYTE> &pass, const CVec2 &vLockedTilesCenter, SExportOutcome &outcome );
+                              const CVec2 &zeroPos, const CArray2D<BYTE> &pass, const CVec2 &vLockedTilesCenter, SExportOutcome &outcome,
+                              int nFootDepth = 0 );
 
 // The noise ("g") picture of a damaged or destroyed building
 // (CBuildingTreeRootItem::ComposeAnimations): the noise picture with its alpha

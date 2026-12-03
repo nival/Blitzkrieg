@@ -29,6 +29,25 @@ first, camera angles and others later).
 - The option is on the main options screen only (Flags 1, like Language), so
   a mission runs in one mode from start to end. A save carries no mode: it
   loads in whatever mode the player has chosen (below).
+- The command line (2026-11-30, Johannes: "We should have a command line
+  switch for switching remastered on and off"): `Game -remastered=on` and
+  `-remastered=off` (plain `-remastered` is on, the last one given wins)
+  decide the mode for that session, whatever the profile's option says. Like
+  `-windowed` it overrides the session only: the option keeps the profile's
+  value, the settings screen shows it and the config saves it. The parse
+  (`ParseCommandLine`, `Sources/src/Game/main.cpp`) refuses any other value
+  with exit code 2 before a window opens; `ProcessCommandLine` leaves
+  `Options.GamePlay.Remastered.CmdLine` (1 or 0) behind and the Game writes
+  `Options.GamePlay.Remastered` from it again after the options' startup pass
+  ran `SetRemastered` with the profile's value (`GameMain.cpp`). A change of
+  the option on the settings screen runs the action again and wins from then
+  on. Multiplayer and replays resolve as before: the switch stands in for the
+  option, nothing else. `zig build run-remastered` passes `-remastered=on`.
+  Proved by `test-game-command-line` (the parse) and
+  `camera-turn-keys-game-reads-it` (the real Game: a press of `.` turns the
+  view with `-remastered=on` on a profile whose option is OFF and does not
+  with `-remastered=off` on one whose option is ON, and the config keeps the
+  option either time).
 
 ## The first feature: the who-is-inside strip
 

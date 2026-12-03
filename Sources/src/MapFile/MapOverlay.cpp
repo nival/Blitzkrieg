@@ -349,6 +349,103 @@ void FindReferences( const SLoadMapInfo &rMap, int nLinkID, std::vector<std::str
 		}
 }
 
+int LendLinkIDs( SLoadMapInfo *pMap, std::vector<int> *pLent )
+{
+	if ( pLent )
+		pLent->clear();
+	if ( pMap == 0 )
+		return 0;
+	int nNext = NextLinkID( *pMap ) + LENT_LINK_ID_GAP;
+	int nCount = 0;
+	std::vector<SMapObjectInfo> *lists[2] = { &pMap->objects, &pMap->scenarioObjects };
+	for ( int nList = 0; nList < 2; ++nList )
+		for ( size_t i = 0; i < lists[nList]->size(); ++i )
+		{
+			SMapObjectInfo &rObject = (*lists[nList])[i];
+			if ( rObject.link.nLinkID != 0 )
+				continue;
+			rObject.link.nLinkID = nNext;
+			if ( pLent )
+				pLent->push_back( nNext );
+			++nNext;
+			++nCount;
+		}
+	return nCount;
+}
+
+int NextLinkID( const SLoadMapInfo &rMap, const std::vector<int> &rLent )
+{
+	if ( rLent.empty() )
+		return NextLinkID( rMap );
+	CUsedLinkIDs used;
+	CMapInfo::GetUsedLinkIDs( rMap, &used );
+	int nMax = 0;
+	for ( CUsedLinkIDs::const_iterator it = used.begin(); it != used.end(); ++it )
+		if ( !std::binary_search( rLent.begin(), rLent.end(), *it ) )
+			nMax = Max( nMax, *it );
+	const std::vector<SMapObjectInfo> *lists[2] = { &rMap.objects, &rMap.scenarioObjects };
+	for ( int nList = 0; nList < 2; ++nList )
+		for ( size_t i = 0; i < lists[nList]->size(); ++i )
+		{
+			const int nLinkID = (*lists[nList])[i].link.nLinkID;
+			if ( !std::binary_search( rLent.begin(), rLent.end(), nLinkID ) )
+				nMax = Max( nMax, nLinkID );
+		}
+	if ( nMax + 1 + LENT_LINK_ID_BATCH > rLent.front() )
+		nMax = Max( nMax, rLent.back() );
+	return nMax + 1;
+}
+
+int TakeBackLinkIDs( SLoadMapInfo *pMap, const std::vector<int> &rLent )
+{
+	if ( pMap == 0 || rLent.empty() )
+		return 0;
+	// Every link ID a record of the map names, the places FindReferences reads:
+	// one pass here instead of one FindReferences per lent ID. The script-ID
+	// holders (reinforcement groups, the AI general) do not name a link ID.
+	std::vector<int> named;
+	for ( size_t i = 0; i < pMap->bridges.size(); ++i )
+		named.insert( named.end(), pMap->bridges[i].begin(), pMap->bridges[i].end() );
+	for ( size_t i = 0; i < pMap->entrenchments.size(); ++i )
+	{
+		const std::vector<SEntrenchmentInfo::TSegment> &rSections = pMap->entrenchments[i].sections;
+		for ( size_t j = 0; j < rSections.size(); ++j )
+			named.insert( named.end(), rSections[j].begin(), rSections[j].end() );
+	}
+	for ( SLoadMapInfo::TStartCommandsList::const_iterator it = pMap->startCommandsList.begin(); it != pMap->startCommandsList.end(); ++it )
+	{
+		named.push_back( it->linkID );
+		named.insert( named.end(), it->unitLinkIDs.begin(), it->unitLinkIDs.end() );
+	}
+	for ( SLoadMapInfo::TReservePositionsList::const_iterator it = pMap->reservePositionsList.begin(); it != pMap->reservePositionsList.end(); ++it )
+	{
+		named.push_back( it->nArtilleryLinkID );
+		named.push_back( it->nTruckLinkID );
+	}
+	std::vector<SMapObjectInfo> *lists[2] = { &pMap->objects, &pMap->scenarioObjects };
+	for ( int nList = 0; nList < 2; ++nList )
+		for ( size_t i = 0; i < lists[nList]->size(); ++i )
+		{
+			const SMapObjectInfo &rObject = (*lists[nList])[i];
+			if ( rObject.link.nLinkWith != rObject.link.nLinkID )
+				named.push_back( rObject.link.nLinkWith );
+		}
+	std::sort( named.begin(), named.end() );
+
+	int nCount = 0;
+	for ( int nList = 0; nList < 2; ++nList )
+		for ( size_t i = 0; i < lists[nList]->size(); ++i )
+		{
+			SMapObjectInfo &rObject = (*lists[nList])[i];
+			const int nLinkID = rObject.link.nLinkID;
+			if ( !std::binary_search( rLent.begin(), rLent.end(), nLinkID ) || std::binary_search( named.begin(), named.end(), nLinkID ) )
+				continue;
+			rObject.link.nLinkID = 0;
+			++nCount;
+		}
+	return nCount;
+}
+
 bool AddObject( SLoadMapInfo *pMap, const SAddObject &rAdd, int *pnLinkID )
 {
 	if ( pMap == 0 || rAdd.szName.empty() )

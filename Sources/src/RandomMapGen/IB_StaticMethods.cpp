@@ -455,6 +455,29 @@ IImage* CSpritesPackBuilder::CreateLockArrayImage( const CArray2D<BYTE> &rLocked
 	return pLockedArrayImage;
 }
 
+// SPackParameter::nFootDepth: the depth of column nColumn of a picture whose
+// foot line (twice the rows above the zero cross, FOOT_NONE in a picture
+// without a pixel) is its depth; the locked tiles' front edge where it has
+// none, and for a ruin (2) no nearer than half a cell in front of that edge.
+// A square may reach past the picture's sides: the line goes on there as it
+// does over the picture's own empty columns, half a row a column, so a pack
+// does not depend on how wide its picture's canvas was cut.
+static const int FOOT_NONE = 0x7fffffff;
+static int FootDepth( const std::vector<int> &foot, const int nColumn, const int nMode, const bool bLockFilled, const int nLockIndex, const int nPictureIndex, const int nHalfCell )
+{
+	if ( foot.empty() )
+		return bLockFilled ? nLockIndex : nPictureIndex;
+	const int nLast = int( foot.size() ) - 1;
+	const int nAt = nColumn < 0 ? 0 : nColumn > nLast ? nLast : nColumn;
+	if ( foot[nAt] == FOOT_NONE )
+		return bLockFilled ? nLockIndex : nPictureIndex;
+	const int nHalfRows = foot[nAt] + ( nColumn < nAt ? nAt - nColumn : nColumn - nAt );
+	const int nFoot = nHalfRows >= 0 ? nHalfRows / 2 : -( ( 1 - nHalfRows ) / 2 );
+	if ( nMode == 2 && bLockFilled && nFoot < nLockIndex - nHalfCell )
+		return nLockIndex - nHalfCell;
+	return nFoot;
+}
+
 IImage* CSpritesPackBuilder::Pack( SSpritesPack *pSpritesPack, const CPackParameters &rPackParameters, int nMaxSquareSideSize, int nDepth )
 {
 	NI_ASSERT_TF( pSpritesPack != 0,
@@ -600,6 +623,38 @@ IImage* CSpritesPackBuilder::Pack( SSpritesPack *pSpritesPack, const CPackParame
 			GetActualRect( spritesListIterator, &imageActualSquareRect );
 			CPtr<IImage> pLockArrayImage = CreateLockArrayImage( packParameterIterator->lockedTiles, packParameterIterator->lockedTilesCenter, imageActualSquareRect );
 			CUnsafeImageAccessor imageAccessor = packParameterIterator->pImage;
+			// The picture's foot line (nFootDepth): each column's lowest pixel, in
+			// half rows above the zero cross, and no column further up than a
+			// neighbour's foot and half the way to it: a wall's base recedes one
+			// row in two columns, so what rises faster is an eave or a beam that
+			// hangs over and has no foot of its own.
+			std::vector<int> foot;
+			if ( packParameterIterator->nFootDepth != 0 )
+			{
+				const int nSizeX = packParameterIterator->pImage->GetSizeX();
+				foot.assign( nSizeX, FOOT_NONE );
+				for ( int nXIndex = 0; nXIndex < nSizeX; ++nXIndex )
+				{
+					for ( int nYIndex = ( packParameterIterator->pImage->GetSizeY() - 1 ); nYIndex >= 0; --nYIndex )
+					{
+						if ( imageAccessor[nYIndex][nXIndex].a >= packParameterIterator->dwMinAlpha )
+						{
+							foot[nXIndex] = 2 * ( spritesListIterator->center.y - nYIndex );
+							break;
+						}
+					}
+				}
+				for ( int nXIndex = 1; nXIndex < nSizeX; ++nXIndex )
+				{
+					if ( foot[nXIndex - 1] != FOOT_NONE && foot[nXIndex - 1] + 1 < foot[nXIndex] )
+						foot[nXIndex] = foot[nXIndex - 1] + 1;
+				}
+				for ( int nXIndex = nSizeX - 2; nXIndex >= 0; --nXIndex )
+				{
+					if ( foot[nXIndex + 1] != FOOT_NONE && foot[nXIndex + 1] + 1 < foot[nXIndex] )
+						foot[nXIndex] = foot[nXIndex + 1] + 1;
+				}
+			}
 			for ( SSpritesPack::SSprite::CSquaresList::iterator squareIterator = spritesListIterator->squares.begin(); squareIterator != spritesListIterator->squares.end(); ++squareIterator )
 			{
 				CTRect<int> actualSquareRect( static_cast<int>( squareIterator->vLeftTop.x ),
@@ -696,6 +751,13 @@ IImage* CSpritesPackBuilder::Pack( SSpritesPack *pSpritesPack, const CPackParame
 						nLeftIndex = nRightIndex;
 					}
 
+					if ( !foot.empty() )
+					{
+						nLeftIndex = FootDepth( foot, nMinXIndex, packParameterIterator->nFootDepth, bLockArrayLeftFilled, nLockArrayLeftIndex, nLeftIndex, nCellSizeY / 2 );
+						nRightIndex = FootDepth( foot, nMaxXIndex, packParameterIterator->nFootDepth, bLockArrayRightFilled, nLockArrayRightIndex, nRightIndex, nCellSizeY / 2 );
+					}
+					else
+					{
 					if ( bLockArrayLeftFilled &&
 							 ( ( ( nLeftIndex - nLockArrayLeftIndex ) > ( nCellSizeY / 2 ) ) ||
 								 true /*( nLeftIndex < nLockArrayLeftIndex )*/ ) )
@@ -708,6 +770,7 @@ IImage* CSpritesPackBuilder::Pack( SSpritesPack *pSpritesPack, const CPackParame
 								 true /*( nRightIndex < nLockArrayRightIndex )*/ ) )
 					{
 						nRightIndex = nLockArrayRightIndex;
+					}
 					}
 
 					squareIterator->fDepthLeft = nLeftIndex;

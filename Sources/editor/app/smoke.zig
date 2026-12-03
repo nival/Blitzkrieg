@@ -57,6 +57,10 @@ pub const Input = union(enum) {
     drag: Pos,
     /// A motion to the point with the button held, then the button up.
     release: Pos,
+    /// Modifier keys held for the rest of this frame's inputs (an Alt+click):
+    /// SDL's own modifier state, which the view reads when it handles the
+    /// pushed events and `afterFrame` clears.
+    hold: sdl.SDL_Keymod,
     /// What the Save As and Open dialogs hand the panels (the dialog itself
     /// needs a person): the smoke's output path.
     save_as,
@@ -141,6 +145,14 @@ pub const Expect = enum {
     nothing_selected,
     /// The map's object under `target_pick` is selected.
     target_selected,
+    /// The map's ground patch under `ground_patch` is selected.
+    patch_selected,
+    /// A rubber band from `empty_ground` to `band_end` selected objects
+    /// that stand, and none of the ground's patches.
+    band_without_ground,
+    /// The same band, let go with Alt held: what it took before, and the
+    /// ground's patches too, the one under `ground_patch` among them.
+    band_with_ground,
     /// The placed object, found by a click where it was put, is selected.
     placed_selected,
     /// The placed object turned a sixteenth clockwise, and the engine agrees.
@@ -246,23 +258,37 @@ pub const Step = struct {
     expect: Expect,
 };
 
-// Measured on coldwinter by resolving a 20-pixel grid around the centre:
-// the band 100-180 pixels above it has no object from 200 left to 160
-// right, and the poplar with link ID 101 answers every point from 80 to
-// 200 below it and 60 left of it to the centre.
+// Measured on coldwinter by resolving a 20-pixel grid around the centre, 300
+// pixels to each side and 260 up and down. Measured again on 2026-12-02, when
+// the objects the map holds under link ID 0 got IDs of their own and its snow
+// patches began to answer a click (the patch 259 lay under the old place_at):
+// the rows 140 to 260 above the centre have no object from 220 left to 40
+// left, the rows 100 to 260 below it none from 300 left to 140 left, and the
+// poplar with link ID 101 answers every point from 80 to 200 below it and 60
+// left of it to the centre.
 const ground_a: Pos = .{ .dx = -120, .dy = -160 };
 const ground_between: Pos = .{ .dx = -95, .dy = -160 };
 const ground_b: Pos = .{ .dx = -70, .dy = -160 };
-const place_at: Pos = .{ .dx = -40, .dy = -120 };
+const place_at: Pos = .{ .dx = -160, .dy = -200 };
 /// Where a click finds the placed object: above its foot, as a sprite's hit
 /// box rises from it (the engine tier's PICK_RISE).
-const placed_pick: Pos = .{ .dx = -40, .dy = -132 };
-const drag_via: Pos = .{ .dx = -20, .dy = -132 };
-const drag_to: Pos = .{ .dx = 0, .dy = -132 };
+const placed_pick: Pos = .{ .dx = -160, .dy = -212 };
+const drag_via: Pos = .{ .dx = -140, .dy = -212 };
+const drag_to: Pos = .{ .dx = -120, .dy = -212 };
 /// Ground with no object on it, for a click that selects nothing.
-const empty_ground: Pos = .{ .dx = 100, .dy = -140 };
+const empty_ground: Pos = .{ .dx = -180, .dy = 140 };
 /// An object of the map, editable (not one of several sharing a link ID).
 const target_pick: Pos = .{ .dx = -20, .dy = 140 };
+/// A ground patch of the map with nothing standing on it: the snow patch
+/// W_Snow02, which a plain click passes over and Alt + click takes
+/// (2026-12-03).
+const ground_patch: Pos = .{ .dx = -40, .dy = -120 };
+/// The far corner of a rubber band begun on `empty_ground`: measured on
+/// 2026-12-03 with the band pick over 40-pixel cells, the rectangle holds the
+/// centres of that patch (80 to 40 left, 120 to 80 above the centre), of five
+/// more patches and of four trees, and not the object placed at `place_at`.
+const band_via: Pos = .{ .dx = -90, .dy = 0 };
+const band_end: Pos = .{ .dx = 0, .dy = -140 };
 /// Inside the left panel, which ends 280 pixels from the window's left edge
 /// on every screen: an absolute x, unlike the `Pos` offsets from the centre.
 const left_panel_x: f32 = 100;
@@ -288,6 +314,15 @@ pub const script = [_]Step{
     .{ .name = "key 1 chooses the selector, the new object still selected", .inputs = &.{plain(sdl.SDLK_1, sdl.SDL_SCANCODE_1)}, .expect = .tool_select },
     .{ .name = "a click on bare ground selects nothing", .inputs = &.{ .{ .press = empty_ground }, .{ .release = empty_ground } }, .expect = .nothing_selected },
     .{ .name = "a click on an object of the map selects it", .inputs = &.{ .{ .press = target_pick }, .{ .release = target_pick } }, .expect = .target_selected },
+    // A ground patch is bare ground to a plain click, which clears the
+    // selection the step before left; with Alt held the click takes it.
+    .{ .name = "a click on a ground patch selects nothing", .inputs = &.{ .{ .press = ground_patch }, .{ .release = ground_patch } }, .expect = .nothing_selected },
+    .{ .name = "Alt + click selects the ground patch", .inputs = &.{ .{ .hold = sdl.SDL_KMOD_LALT }, .{ .press = ground_patch }, .{ .release = ground_patch } }, .expect = .patch_selected },
+    // The rubber band by the same rule: Alt, held as it is let go, adds the
+    // ground's patches. Alt is down for the whole frame here, the press too,
+    // which starts a band all the same because nothing lies under it.
+    .{ .name = "a rubber band leaves the ground patches out", .inputs = &.{ .{ .press = empty_ground }, .{ .drag = band_via }, .{ .drag = band_end }, .{ .release = band_end } }, .expect = .band_without_ground },
+    .{ .name = "let go with Alt held, the band takes them too", .inputs = &.{ .{ .hold = sdl.SDL_KMOD_LALT }, .{ .press = empty_ground }, .{ .drag = band_via }, .{ .drag = band_end }, .{ .release = band_end } }, .expect = .band_with_ground },
     .{ .name = "a click on the placed object selects it", .inputs = &.{ .{ .press = placed_pick }, .{ .release = placed_pick } }, .expect = .placed_selected },
     .{ .name = "E turns it", .inputs = &.{plain(sdl.SDLK_E, sdl.SDL_SCANCODE_E)}, .expect = .rotated },
     .{ .name = "a drag moves it", .inputs = &.{ .{ .press = placed_pick }, .{ .drag = drag_via }, .{ .drag = drag_to }, .{ .release = drag_to } }, .expect = .moved },
@@ -454,6 +489,11 @@ pub const Script = struct {
     tile_b: u8 = 0,
     placed: i32 = -1,
     target: i32 = -1,
+    /// The ground patch under `ground_patch`, read by `prepare`.
+    patch: i32 = -1,
+    /// How many objects the plain rubber band selected, for the Alt one to
+    /// be measured against.
+    band_solid_count: usize = 0,
     target_pose: Pose = .{ .x = 0, .y = 0, .dir = 0, .player = 0 },
     placed_pose: Pose = .{ .x = 0, .y = 0, .dir = 0, .player = 0 },
     /// The view's camera when the step's inputs were pushed.
@@ -559,6 +599,9 @@ pub const Script = struct {
             const point = self.resolveAt(pos) orelse return self.fail("{any} is off the terrain", .{pos});
             if (point.object) |link_id| return self.fail("{any} has object {d} on it", .{ pos, link_id });
         }
+        const patch = self.resolveAt(ground_patch) orelse return self.fail("ground_patch is off the terrain", .{});
+        self.patch = patch.object orelse return self.fail("no ground patch under ground_patch", .{});
+        if (patch.solid) |link_id| return self.fail("object {d} stands on ground_patch", .{link_id});
         const target = self.resolveAt(target_pick) orelse return self.fail("target_pick is off the terrain", .{});
         self.target = target.object orelse return self.fail("no object under target_pick", .{});
         const objects = self.editor.document.objects.items;
@@ -724,6 +767,10 @@ pub const Script = struct {
             .press => |pos| return self.pushMotion(pos, false) and self.pushButton(pos, true),
             .drag => |pos| return self.pushMotion(pos, true),
             .release => |pos| return self.pushMotion(pos, true) and self.pushButton(pos, false),
+            .hold => |mods| {
+                sdl.SDL_SetModState(mods);
+                return true;
+            },
             .save_as, .open_saved => {
                 const kind: panels_logic.DialogKind = if (input == .save_as) .save_as else .open;
                 if (!self.state.actions.dialog.request(kind)) return self.fail("the dialog slot was busy", .{});
@@ -931,6 +978,25 @@ pub const Script = struct {
             },
             .nothing_selected => if (editor.selection) |link_id| return self.stepFail(step, "object {d} is selected", .{link_id}),
             .target_selected => if (editor.selection != self.target) return self.stepFail(step, "the selection is {?d}, want {d}", .{ editor.selection, self.target }),
+            .patch_selected => if (editor.selection != self.patch) return self.stepFail(step, "the selection is {?d}, want the ground patch {d}", .{ editor.selection, self.patch }),
+            .band_without_ground, .band_with_ground => {
+                const members = editor.selectionMembers(self.state.allocator) catch return self.stepFail(step, "the selection did not read", .{});
+                defer self.state.allocator.free(members);
+                var ground: usize = 0;
+                for (members) |link_id| {
+                    if (editor.isGroundPatch(link_id)) ground += 1;
+                }
+                if (step.expect == .band_without_ground) {
+                    if (members.len == 0) return self.stepFail(step, "the band selected nothing", .{});
+                    if (ground != 0) return self.stepFail(step, "the band selected {d} ground patches among {d} objects", .{ ground, members.len });
+                    self.band_solid_count = members.len;
+                } else {
+                    if (!editor.isSelected(self.patch)) return self.stepFail(step, "the band with Alt did not take the ground patch {d}", .{self.patch});
+                    if (members.len - ground != self.band_solid_count)
+                        return self.stepFail(step, "the band with Alt holds {d} objects that stand, the plain one held {d}", .{ members.len - ground, self.band_solid_count });
+                    if (ground == 0) return self.stepFail(step, "the band with Alt selected no ground patch", .{});
+                }
+            },
             .placed_selected => if (editor.selection != self.placed) return self.stepFail(step, "the selection is {?d}, want the placed object {d}", .{ editor.selection, self.placed }),
             .rotated => {
                 const object = editor.document.find(self.placed) orelse return self.stepFail(step, "the placed object {d} is gone", .{self.placed});

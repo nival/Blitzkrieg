@@ -292,6 +292,48 @@ its list (`objects` or `scenarioObjects`) and index, keyed by the object's
 **link ID**. Objects whose type is unknown are not placed in the engine. They
 are still kept in the snapshot, and the document lists them as unknown.
 
+**Link ID 0 (changed 2026-12-02).** A 2003 map holds most of what lies on its
+ground - rocks, river banks, patches of sand or snow - under link ID 0, "no link
+ID", so until then those objects were drawn and could not be named: no pick, no
+edit. Now the open gives each such record a link ID of its own for as long as
+the map is open (`NMapOverlay::LendLinkIDs`, counted up from 65,536 above the
+map's next free ID, so an added object is numbered as before:
+`NextSessionLinkID`), and they are picked and edited as every other object. A save
+writes 0 back into every lent ID nothing in the map refers to
+(`NMapOverlay::TakeBackLinkIDs`), so the rules of "Saving: the snapshot and the
+overlay" below hold as written: an untouched object is its file record byte for
+byte, and a moved one differs in its place alone. The maintainer's word and the
+proof are in `2026-10-26-camera-turn-design.md`, "The drops are kept, and a
+2003 map's own objects get an ID in the Map Editor".
+
+**Ground patches and the Select tool (2026-12-03).** With those IDs every click
+on bare ground would take the patch of sand or snow lying there, and a drag from
+it would move the patch. So the Select tool's plain click passes a ground patch
+over - it is bare ground to it: the click clears the selection, a drag opens the
+rubber band - and **Alt + click** takes whatever lies under the point, a patch
+too (Alt because Ctrl toggles a member and starts the tile band; the Select tool
+reads no Shift, and in the Heights and Damage tools Alt + left stays the middle
+button). A ground patch is a terra object that blocks
+no tile, told by its stats' passability (`IsGroundPatch` in `session.cpp`): of
+the 273 terra objects in `Data/Objects/TerraObjects` the sand, snow, grass, dirt,
+soil, flower, water and shell-hole families block nothing, and the rocks
+(`Mount`), stones, banks, coasts, dunes and jetties all block; `Ravine`, `Big`,
+`Little`, `Garbage`, `Lightgrass` and `Planking` hold both kinds. The pick answers
+twice (`BkEditorObjectAndSolidAt`: the first object under the point, and the
+first that is not a patch, so a rock a patch lies over still answers a plain
+click), the pointer carries both (`tools.Pointer.object` and `.solid`,
+`selectable()`), and only the Select tool reads the difference. **Both rubber
+bands follow the same key:** a band leaves the patches out of what it selects,
+and takes them too when Alt is held as the button is let go (the Ctrl band with
+Ctrl + Alt). Alt counts at the release because Alt at the press, on a patch,
+takes that patch and starts moving it; the bands' answers are filtered in the
+tool (`Selector.withoutGround`, asking `BkEditorIsGroundPatch` for each
+member), and so are the candidates the right click cycles through. A patch laid
+with the Place tool, which a plain click took until now, needs Alt as the map's
+own do. The maintainer's proposals: "single click selects nothing but
+<modifier> + click selects", and for the band "can we choose to select the
+patches or not?".
+
 **Frame indices and unknown types.** `CMapInfo::PackFrameIndices` and
 `UnpackFrameIndices` (`RandomMapGen/MapInfo_StaticMethods.cpp:74-118`, loops at
 606-638) look each object's type up with `pGDB->GetDesc( name )` and touch

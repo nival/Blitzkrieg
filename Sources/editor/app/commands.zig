@@ -1232,7 +1232,8 @@ fn damageCommand(state: *State, arg: []const u8) Outcome {
 /// `do=band_select:<tx0>-<ty0>-<tx1>-<ty1>`: the Ctrl rubber band as a
 /// command - the tile rectangle over map cells, bridges and entrenchments
 /// passed over, the pick's answer the selection - the same read the
-/// Selector's Ctrl drag finishes with (the scripted pointer has no Ctrl).
+/// Selector's Ctrl drag finishes with (the scripted pointer has no Ctrl),
+/// the ground's patches left in, as that drag takes them with Alt held.
 fn bandSelect(state: *State, arg: []const u8) Outcome {
     if (!panels.mapIsOpen(state.editor)) return .refused;
     // '-' separates the tiles: the auto scenario's entries are comma-joined.

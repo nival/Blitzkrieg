@@ -14,6 +14,13 @@ namespace NRemastered
 	// Set by the option's SetRemastered action (StreamIOZig/legacy_bridge.cpp)
 	// to 1 or 0 whenever the option changes and once at startup.
 	const char * const pszOptionVar = "Options.GamePlay.Remastered";
+	// The Game's -remastered=on / -remastered=off (1 or 0; absent without the
+	// switch): the command line decides pszOptionVar for the session, as
+	// -windowed decides the window, and the option itself keeps the profile's
+	// value. The Game writes pszOptionVar from it again after the options'
+	// startup pass (GameMain.cpp); a change of the option on the settings
+	// screen runs SetRemastered and wins from then on.
+	const char * const pszCommandLineVar = "Options.GamePlay.Remastered.CmdLine";
 	// What a replay recorded (CCommandsHistory): a replay plays back with the
 	// mode it was recorded with, not the viewer's.
 	const char * const pszReplayVar = "History.Remastered";

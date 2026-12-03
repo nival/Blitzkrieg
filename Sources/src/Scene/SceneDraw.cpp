@@ -327,6 +327,7 @@ void CScene::Draw( ICamera *pCamera )
 	{
 		pGFX->GetViewVolume( vViewVolumePlanes );
 		pDrawVisitor->Init( pCamera, matTransform, rcScreenRect, &(vViewVolumePlanes[0]) );
+		pDrawVisitor->SetSunThrow( CVec3( -sun.vDir.x / sun.vDir.z, -sun.vDir.y / sun.vDir.z, 0 ) );
 	}
 	// BK_PERF: the visibility pass walks every patch in view and refills the
 	// draw lists, so it gets its own column in the phase breakdown printed by
@@ -970,6 +971,37 @@ inline void TurnSquare( SSpriteVertex *pVertices, const SBasicSpriteInfo *pInfo,
 		pVertices[i].tv = pVertices[i].tv == fMinV ? fMinV - 2.0f * fTexDiffY : fMaxV;
 	}
 }
+// A shadow cast from a picture (SBasicSpriteInfo's bCast): the square's
+// corners go where the frame's map lays them (the draw visitor's fCast), and
+// it is drawn black whatever the picture's colours are. A map that turns the
+// square over trades its left and right vertices, which keeps the winding.
+// The texture mapping is pulled half a texel inside the square, as for a
+// square stretched by a quarter turn, so a sheared edge samples no neighbour
+// of the atlas.
+inline void CastSquare( SSpriteVertex *pVertices, const SBasicSpriteInfo *pInfo, const float fScrDiff,
+												const float fTexDiffX, const float fTexDiffY )
+{
+	for ( int i = 0; i < 4; ++i )
+	{
+		float fX = pVertices[i].x - fScrDiff, fY = pVertices[i].y - fScrDiff;
+		pInfo->CastPoint( &fX, &fY );
+		pVertices[i].x = fX + fScrDiff;
+		pVertices[i].y = fY + fScrDiff;
+		pVertices[i].color = pVertices[i].color & 0xff000000;
+	}
+	const float fMinU = Min( pVertices[0].tu, pVertices[2].tu ), fMaxU = Max( pVertices[0].tu, pVertices[2].tu );
+	const float fMinV = Min( pVertices[0].tv, pVertices[1].tv ), fMaxV = Max( pVertices[0].tv, pVertices[1].tv );
+	for ( int i = 0; i < 4; ++i )
+	{
+		pVertices[i].tu = pVertices[i].tu == fMinU ? fMinU - 2.0f * fTexDiffX : fMaxU;
+		pVertices[i].tv = pVertices[i].tv == fMinV ? fMinV - 2.0f * fTexDiffY : fMaxV;
+	}
+	if ( pInfo->fCast[0] * pInfo->fCast[3] - pInfo->fCast[1] * pInfo->fCast[2] < 0 )
+	{
+		std::swap( pVertices[0], pVertices[2] );
+		std::swap( pVertices[1], pVertices[3] );
+	}
+}
 template <class TDepthCalculator>
 int AddSquare( const SComplexSpriteInfo *pInfo, const SSpritesPack::SSprite::SSquare &square, const WORD wCurrVertex,
 							 const TDepthCalculator &calculator, const CTRect<float> &rcScreen,
@@ -980,7 +1012,7 @@ int AddSquare( const SComplexSpriteInfo *pInfo, const SSpritesPack::SSprite::SSq
 	const float fX2 = MINT( pInfo->relpos.x + ( square.vLeftTop.x + square.fSize ) * fSpriteScale ) + fScrDiff;
 	const float fY1 = MINT( pInfo->relpos.y + square.vLeftTop.y * fSpriteScale ) + fScrDiff;
 	const float fY2 = MINT( pInfo->relpos.y + ( square.vLeftTop.y + square.fSize ) * fSpriteScale ) + fScrDiff;
-	if ( (pInfo->dwCheckFlags & 1) && !pInfo->bMirror && pInfo->nFlatTurn == 0 ) 
+	if ( (pInfo->dwCheckFlags & 1) && !pInfo->bMirror && pInfo->nFlatTurn == 0 && !pInfo->bCast ) 
 	{
 		const DWORD dwPoint1 = CheckForRect( rcScreen, fX1, fY2 );
 		const DWORD dwPoint2 = CheckForRect( rcScreen, fX1, fY1 );
@@ -1012,6 +1044,8 @@ int AddSquare( const SComplexSpriteInfo *pInfo, const SSpritesPack::SSprite::SSq
 	++pVertices;
 	if ( pInfo->bMirror || pInfo->nFlatTurn != 0 )
 		TurnSquare( pVertices - 4, pInfo, fScrDiff, fTexDiffX, fTexDiffY );
+	if ( pInfo->bCast )
+		CastSquare( pVertices - 4, pInfo, fScrDiff, fTexDiffX, fTexDiffY );
 	WORD *pIndices = Resize2Fit( drawindices, 6 );
 	*pIndices++ = wCurrVertex + 2;
 	*pIndices++ = wCurrVertex + 1;
@@ -1031,7 +1065,7 @@ int AddSquare( const SSpriteInfo *pInfo, const WORD wCurrVertex,
 	const float fX2 = MINT( pInfo->relpos.x + pInfo->rect.x2 * fSpriteScale ) + fScrDiff;
 	const float fY1 = MINT( pInfo->relpos.y + pInfo->rect.y1 * fSpriteScale ) + fScrDiff;
 	const float fY2 = MINT( pInfo->relpos.y + pInfo->rect.y2 * fSpriteScale ) + fScrDiff;
-	if ( (pInfo->dwCheckFlags & 1) && !pInfo->bMirror && pInfo->nFlatTurn == 0 ) 
+	if ( (pInfo->dwCheckFlags & 1) && !pInfo->bMirror && pInfo->nFlatTurn == 0 && !pInfo->bCast ) 
 	{
 		const DWORD dwPoint1 = CheckForRect( rcScreen, fX1, fY2 );
 		const DWORD dwPoint2 = CheckForRect( rcScreen, fX1, fY1 );
@@ -1061,6 +1095,8 @@ int AddSquare( const SSpriteInfo *pInfo, const WORD wCurrVertex,
 	++pVertices;
 	if ( pInfo->bMirror || pInfo->nFlatTurn != 0 )
 		TurnSquare( pVertices - 4, pInfo, fScrDiff, fTexDiffX, fTexDiffY );
+	if ( pInfo->bCast )
+		CastSquare( pVertices - 4, pInfo, fScrDiff, fTexDiffX, fTexDiffY );
 	WORD *pIndices = Resize2Fit( drawindices, 6 );
 	*pIndices++ = wCurrVertex + 2;
 	*pIndices++ = wCurrVertex + 1;

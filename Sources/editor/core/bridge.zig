@@ -861,7 +861,14 @@ pub const Bridge = struct {
         /// World units (the camera's, screenToWorld's) to map units (every
         /// object position's). BkEditorWorldToMap.
         worldToMap: *const fn (ptr: *anyopaque, wx: f32, wy: f32, mx: *f32, my: *f32) Status,
-        objectAt: *const fn (ptr: *anyopaque, sx: f32, sy: f32, link_id: *i32) Status,
+        /// BkEditorObjectAndSolidAt: the object under a screen point, and the
+        /// first one under it that is not a ground patch (a terra object that
+        /// blocks no tile: sand, snow, grass) - -1 when only patches lie there.
+        objectAt: *const fn (ptr: *anyopaque, sx: f32, sy: f32, link_id: *i32, solid_link_id: *i32) Status,
+        /// BkEditorIsGroundPatch: whether the object under a link ID is a
+        /// ground patch, which a rubber band leaves out unless Alt is held.
+        /// Refused for a link ID the map does not hold.
+        isGroundPatch: *const fn (ptr: *anyopaque, link_id: i32, ground: *bool) Status,
         /// BkEditorSetPlacementGhost (PARITY O7, 05-11): shows the engine's own
         /// half-opaque visual of the palette entry `name` at a world point,
         /// turned to `dir` (the Place tool's ghost). A scene object only: never
@@ -1274,7 +1281,8 @@ pub const Bridge = struct {
     pub fn screenToWorld(self: Bridge, sx: f32, sy: f32, wx: *f32, wy: *f32) Status { return self.vtable.screenToWorld(self.ptr, sx, sy, wx, wy); }
     pub fn worldToTile(self: Bridge, wx: f32, wy: f32, tx: *i32, ty: *i32) Status { return self.vtable.worldToTile(self.ptr, wx, wy, tx, ty); }
     pub fn worldToMap(self: Bridge, wx: f32, wy: f32, mx: *f32, my: *f32) Status { return self.vtable.worldToMap(self.ptr, wx, wy, mx, my); }
-    pub fn objectAt(self: Bridge, sx: f32, sy: f32, link_id: *i32) Status { return self.vtable.objectAt(self.ptr, sx, sy, link_id); }
+    pub fn objectAt(self: Bridge, sx: f32, sy: f32, link_id: *i32, solid_link_id: *i32) Status { return self.vtable.objectAt(self.ptr, sx, sy, link_id, solid_link_id); }
+    pub fn isGroundPatch(self: Bridge, link_id: i32, ground: *bool) Status { return self.vtable.isGroundPatch(self.ptr, link_id, ground); }
     pub fn setPlacementGhost(self: Bridge, name: []const u8, wx: f32, wy: f32, dir: i32) Status { return self.vtable.setPlacementGhost(self.ptr, name, wx, wy, dir); }
     pub fn clearPlacementGhost(self: Bridge) Status { return self.vtable.clearPlacementGhost(self.ptr); }
     pub fn placementGhost(self: Bridge, shown: *bool, wx: *f32, wy: *f32, dir: *i32) Status { return self.vtable.placementGhost(self.ptr, shown, wx, wy, dir); }

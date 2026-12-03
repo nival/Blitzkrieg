@@ -1051,6 +1051,13 @@ int RunGame( const BkGameLaunchInfo &launch )
 			SetGlobalVar( "GFX.Mode.InterMission.SizeX", nModeX );
 			SetGlobalVar( "GFX.Mode.InterMission.SizeY", nModeY );
 		}
+		// Same for -remastered=on / -remastered=off: Init() ran SetRemastered
+		// with the profile's value. The option keeps that value, so the
+		// settings screen shows the profile's choice and the config saves it;
+		// changing the row there runs the action again and wins.
+		const int nCmdRemastered = GetGlobalVar( NRemastered::pszCommandLineVar, -1 );
+		if ( nCmdRemastered >= 0 )
+			SetGlobalVar( NRemastered::pszOptionVar, nCmdRemastered != 0 ? 1 : 0 );
 	}
 	timeMeter.Sample( "options init" );
 	int nGuaranteeFPSTime = 0;
@@ -2291,6 +2298,22 @@ void ProcessCommandLine( const char *lpCmdLine, SCmdParams *pCmdParams )
 				szName = szName.substr( 1 );
 			NStr::TrimBoth( szName, "\"" );
 			pCmdParams->szProfileName = szName;
+		}
+		else if ( szParams[i] == "-remastered" || szParams[i].compare( 0, 12, "-remastered=" ) == 0 )
+		{
+			// -remastered=on / -remastered=off (plain -remastered is on): the
+			// Remastered option for this session (Main/Remastered.h). The
+			// marker tells the command line's choice from the profile's, which
+			// the options' startup pass applies later; ParseCommandLine has
+			// already refused every value but on and off.
+			std::string szValue = szParams[i].size() > 11 ? szParams[i].substr( 12 ) : "on";
+			NStr::TrimBoth( szValue, "\"" );
+			if ( szValue == "on" || szValue == "off" )
+			{
+				const int nRemastered = szValue == "on" ? 1 : 0;
+				SetGlobalVar( NRemastered::pszCommandLineVar, nRemastered );
+				SetGlobalVar( NRemastered::pszOptionVar, nRemastered );
+			}
 		}
 		else if ( szParams[i] == "-editor-test" )
 		{

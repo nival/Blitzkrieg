@@ -391,7 +391,16 @@ IRefCount* CAILogic::AddObject( const SMapObjectInfo &object, IObjectsDB *pIDB, 
 				if ( pDesc->eVisType == SGVOT_MESH )
 					pResult = theStatObjs.AddNewTerraMeshObj( pObjDesc, object.fHP, nDBIndex, CVec2(object.vPos.x, object.vPos.y), object.nDir, object.nFrameIndex, bInitialization );
 				else
+				{
+					// A rock whose model's views the data holds stands turned by its
+					// map Direction, its footprint with its picture, as a building
+					// does (Remastered and the Map Editor); the client draws its side
+					// by the Direction the AI keeps for it.
+					pObjDesc = NStatsTurn::Turned( pObjDesc, NStatsTurn::TurnOf( pDesc, object.nDir ) );
 					pResult = theStatObjs.AddNewTerraObj( pObjDesc, object.fHP, nDBIndex, CVec2(object.vPos.x, object.vPos.y), object.nFrameIndex, bInitialization );
+					if ( CGivenPassabilityStObject *pObject = dynamic_cast<CGivenPassabilityStObject*>( pResult ) )
+						pObject->SetMapDirection( object.nDir );
+				}
 
 				scripts.AddObjToScriptGroup( pResult, object.nScriptID );
 			}

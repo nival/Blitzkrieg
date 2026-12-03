@@ -284,7 +284,7 @@ bool AddGroup( SEditorSession *pSession, const SBridgeGroup &rGroup, bool *pbRef
 		NMapRecords::InsertBridgeEntry( &pSession->working, rGroup.nEntryIndex, rGroup.linkIDs );
 	}
 	for ( size_t k = 0; k < rGroup.linkIDs.size(); ++k )
-		pSession->nLinkIDFloor = Max( pSession->nLinkIDFloor, rGroup.linkIDs[k] + 1 );
+		RaiseLinkIDFloor( pSession, rGroup.linkIDs[k] );
 	return true;
 }
 
@@ -364,7 +364,7 @@ bool NewGroupFromPlan( SEditorSession *pSession, const std::string &szDesc, cons
 		pSession->szMessage = "\"" + szDesc + "\" is not a bridge type";
 		return false;
 	}
-	int nLinkID = Max( NMapOverlay::NextLinkID( pSession->snapshot ), pSession->nLinkIDFloor );
+	int nLinkID = NextSessionLinkID( *pSession );
 	pGroup->nEntryIndex = nEntryIndex;
 	pGroup->linkIDs.clear();
 	pGroup->snapshotSpans.clear();
@@ -955,7 +955,7 @@ int FenceCentreIndex( const SFenceRPGStats *pStats, int nDir )
 bool NewFenceGroupFromPlan( SEditorSession *pSession, const std::string &szDesc, const SFenceRPGStats *pStats,
                             const std::vector<NMapGeometry::SPlannedPiece> &rPlan, SBridgeGroup *pGroup )
 {
-	int nLinkID = Max( NMapOverlay::NextLinkID( pSession->snapshot ), pSession->nLinkIDFloor );
+	int nLinkID = NextSessionLinkID( *pSession );
 	pGroup->bEntry = false;
 	pGroup->nEntryIndex = 0;
 	pGroup->linkIDs.clear();
@@ -1300,7 +1300,7 @@ bool DrawEntrenchmentInSession( SEditorSession *pSession, const std::vector<CVec
 	rGroup.bEntry = true;
 	rGroup.bTrench = true;
 	rGroup.nEntryIndex = int( pSession->snapshot.entrenchments.size() );
-	int nLinkID = Max( NMapOverlay::NextLinkID( pSession->snapshot ), pSession->nLinkIDFloor );
+	int nLinkID = NextSessionLinkID( *pSession );
 	for ( size_t i = 0; i < plan.pieces.size(); ++i, ++nLinkID )
 	{
 		SMapObjectInfo piece;

@@ -168,6 +168,14 @@ pub const Editor = struct {
         return count;
     }
 
+    /// Whether the object is a ground patch (sand, snow, grass: a terra
+    /// object that blocks no tile), which the Select tool takes only with
+    /// Alt held. An object the bridge cannot answer for is none.
+    pub fn isGroundPatch(self: *const Editor, link_id: i32) bool {
+        var ground = false;
+        return self.bridge.isGroundPatch(link_id, &ground) == .ok and ground;
+    }
+
     pub fn isSelected(self: *const Editor, link_id: i32) bool {
         return (self.selection != null and self.selection.? == link_id) or self.selection_set.contains(link_id);
     }
@@ -516,7 +524,8 @@ pub const Editor = struct {
     /// A screen point as the tools want it: the world point, its tile, and the
     /// object under it. Refused when the point is off the terrain; a point on
     /// the terrain but past the map's edge has no tile, and a point over no
-    /// object has no object - neither is an error.
+    /// object has no object - neither is an error. `solid` is the object
+    /// under it with the ground's patches passed over (tools.Pointer).
     pub fn resolve(self: *Editor, sx: f32, sy: f32) EditError!tools.Pointer {
         var pointer: tools.Pointer = .{ .world_x = 0, .world_y = 0, .map_x = 0, .map_y = 0, .screen_x = sx, .screen_y = sy };
         try bridge_mod.check(self.bridge.screenToWorld(sx, sy, &pointer.world_x, &pointer.world_y));
@@ -525,7 +534,11 @@ pub const Editor = struct {
         var ty: i32 = 0;
         if (self.bridge.worldToTile(pointer.world_x, pointer.world_y, &tx, &ty) == .ok) pointer.tile = .{ tx, ty };
         var link_id: i32 = -1;
-        if (self.bridge.objectAt(sx, sy, &link_id) == .ok) pointer.object = link_id;
+        var solid_link_id: i32 = -1;
+        if (self.bridge.objectAt(sx, sy, &link_id, &solid_link_id) == .ok) {
+            pointer.object = link_id;
+            if (solid_link_id != -1) pointer.solid = solid_link_id;
+        }
         return pointer;
     }
 

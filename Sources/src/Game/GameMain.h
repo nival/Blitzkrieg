@@ -50,6 +50,14 @@ struct CommandLineOptions
 	// the argument as given.
 	bool modInvalid = false;
 	std::string modError;
+	// -remastered=on / -remastered=off (plain -remastered is on): the
+	// Remastered gameplay option for this session, whatever the profile's
+	// option says; -1 without the switch. Any other value sets
+	// remasteredInvalid (with parseError), remasteredError the argument as
+	// given.
+	int remastered = -1;
+	bool remasteredInvalid = false;
+	std::string remasteredError;
 	bool useDxt = false;
 	bool multiplayer = false;
 	bool cycledLaunch = false;

@@ -218,12 +218,14 @@ namespace NCameraTurn
 	// where facings count and its picture turns with it - a building whose
 	// variant has that turn's pictures (a variant without them keeps its 2003
 	// picture and footprint), a prop of four sides. 0 for everything else.
-	inline int StandingTurn( const std::string &szPath, const bool bBuilding, const int nDirection )
+	// bByPictures: a building, or a terra object (a rock stands turned where the
+	// data holds its model's views of that turn; one drawn flat has none).
+	inline int StandingTurn( const std::string &szPath, const bool bByPictures, const int nDirection )
 	{
 		const int nFacing = Facing( nDirection );
 		if ( nFacing == 0 || !FacingCounts() )
 			return 0;
-		if ( bBuilding )
+		if ( bByPictures )
 			return ModelPath( szPath, nFacing ) != szPath ? nFacing : 0;
 		return IsFourSided( szPath ) ? nFacing : 0;
 	}

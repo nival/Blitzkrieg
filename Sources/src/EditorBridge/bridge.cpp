@@ -2925,9 +2925,52 @@ BkEditorStatus BkEditorObjectAt( BkEditorSession *pSession, float sx, float sy, 
 			return BK_EDITOR_REFUSED;
 		}
 		bool bRefused = false;
-		if ( ObjectAt( pSession, sx, sy, pnLinkID, &bRefused ) )
+		if ( ObjectAt( pSession, sx, sy, pnLinkID, 0, &bRefused ) )
 			return BK_EDITOR_OK;
 		return bRefused ? BK_EDITOR_REFUSED : BK_EDITOR_FAILED;
+	} );
+}
+
+BkEditorStatus BkEditorObjectAndSolidAt( BkEditorSession *pSession, float sx, float sy, int *pnLinkID, int *pnSolidLinkID )
+{
+	if ( pnLinkID != 0 )
+		*pnLinkID = -1;
+	if ( pnSolidLinkID != 0 )
+		*pnSolidLinkID = -1;
+	return Guarded( pSession, [=]() -> BkEditorStatus
+	{
+		if ( pnLinkID == 0 || pnSolidLinkID == 0 )
+			return BK_EDITOR_BAD_ARGUMENT;
+		if ( !pSession->bMapOpen )
+		{
+			pSession->szMessage = "no map is open";
+			return BK_EDITOR_REFUSED;
+		}
+		bool bRefused = false;
+		if ( ObjectAt( pSession, sx, sy, pnLinkID, pnSolidLinkID, &bRefused ) )
+			return BK_EDITOR_OK;
+		return bRefused ? BK_EDITOR_REFUSED : BK_EDITOR_FAILED;
+	} );
+}
+
+BkEditorStatus BkEditorIsGroundPatch( BkEditorSession *pSession, int nLinkID, int *pnGround )
+{
+	if ( pnGround != 0 )
+		*pnGround = 0;
+	return Guarded( pSession, [=]() -> BkEditorStatus
+	{
+		if ( pnGround == 0 )
+			return BK_EDITOR_BAD_ARGUMENT;
+		if ( !pSession->bMapOpen )
+		{
+			pSession->szMessage = "no map is open";
+			return BK_EDITOR_REFUSED;
+		}
+		bool bGround = false;
+		if ( !IsGroundPatchLink( pSession, nLinkID, &bGround ) )
+			return BK_EDITOR_REFUSED;
+		*pnGround = bGround ? 1 : 0;
+		return BK_EDITOR_OK;
 	} );
 }
 

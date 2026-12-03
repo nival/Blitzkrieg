@@ -144,9 +144,10 @@ void PlaceObjects( SEditorSession *pSession, const std::vector<SMapObjectInfo> &
 			pBridgeSpans->push_back( *it );
 			continue;
 		}
-		// Objects sharing a link ID (0, "none", most often) are all placed and
-		// drawn, but only the last is kept here; RefuseSharedLinkID is what
-		// keeps an edit from reaching the wrong one.
+		// Objects sharing a link ID are all placed and drawn, but only the last
+		// is kept here; RefuseSharedLinkID is what keeps an edit from reaching
+		// the wrong one. Link ID 0, "none", is not among them any more: the open
+		// gave each of those an ID of its own (NMapOverlay::LendLinkIDs).
 		if ( IRefCount *pAIObject = PlaceOneObject( *it, pDesc, pAIEditor ) )
 			pSession->byLinkID[it->link.nLinkID] = pAIObject;
 	}
@@ -226,6 +227,17 @@ int BuildOneBridge( SEditorSession *pSession, const std::vector<int> &rLinkIDs, 
 	return nPlaced;
 }
 
+int NextSessionLinkID( const SEditorSession &rSession )
+{
+	return Max( NMapOverlay::NextLinkID( rSession.snapshot, rSession.lentLinkIDs ), rSession.nLinkIDFloor );
+}
+
+void RaiseLinkIDFloor( SEditorSession *pSession, int nLinkID )
+{
+	if ( !std::binary_search( pSession->lentLinkIDs.begin(), pSession->lentLinkIDs.end(), nLinkID ) )
+		pSession->nLinkIDFloor = Max( pSession->nLinkIDFloor, nLinkID + 1 );
+}
+
 bool OpenMapIntoSession( SEditorSession *pSession, const char *pszPath )
 {
 	if ( pSession == 0 )
@@ -287,6 +299,10 @@ bool InstallMapInSession( SEditorSession *pSession, const CMapInfo &read, const 
 	pSession->nBridgeSpansInMap = 0;
 	pSession->nBridgeSpansPlaced = 0;
 	pSession->snapshot = read;
+	// Every record the file holds under link ID 0 gets an ID of its own, before
+	// anything below counts or copies the records: the working copy and the
+	// engine are built from the snapshot, so all three agree on it.
+	NMapOverlay::LendLinkIDs( &pSession->snapshot, &pSession->lentLinkIDs );
 	// F5 (M3, D-23): a map whose file lacks altitudes gets a flat sheet on
 	// the snapshot too - the MFC editor's own load rule
 	// (TemplateEditorFrame1.cpp:1658) - so a save writes the zeros rather
@@ -340,7 +356,7 @@ bool InstallMapInSession( SEditorSession *pSession, const CMapInfo &read, const 
 	pSession->vsoEngineIDs[0].clear();
 	pSession->vsoEngineIDs[1].clear();
 	pSession->tombstones.clear();
-	pSession->nLinkIDFloor = NMapOverlay::NextLinkID( pSession->snapshot );
+	pSession->nLinkIDFloor = NMapOverlay::NextLinkID( pSession->snapshot, pSession->lentLinkIDs );
 	pSession->linkByAI.clear();
 	MakeWorkingCopy( pSession );
 
@@ -519,6 +535,7 @@ void CloseSessionMap( SEditorSession *pSession )
 	pSession->vsoEngineIDs[0].clear();
 	pSession->vsoEngineIDs[1].clear();
 	pSession->tombstones.clear();
+	pSession->lentLinkIDs.clear();
 	pSession->linkByAI.clear();
 	pSession->hiddenScriptIDs.clear();
 	pSession->hiddenLinkIDs.clear();
@@ -583,7 +600,19 @@ bool SaveSessionMap( SEditorSession *pSession, const char *pszPath )
 	// never pSession->working. The working copy has UnpackFrameIndices applied,
 	// so writing it back would give every fence, entrenchment and bridge span on
 	// the map a fresh random frame index, in a file the editor never edited.
-	if ( !NMapFile::Write( pszPath, pSession->snapshot, &pSession->szMessage ) )
+	//
+	// The link IDs the open lent go back first (NMapOverlay::TakeBackLinkIDs), in
+	// a copy: the session keeps naming its objects by them after the save. With
+	// none lent the snapshot itself is written, as before.
+	CMapInfo unlent;
+	const CMapInfo *pWritten = &pSession->snapshot;
+	if ( !pSession->lentLinkIDs.empty() )
+	{
+		unlent = pSession->snapshot;
+		NMapOverlay::TakeBackLinkIDs( &unlent, pSession->lentLinkIDs );
+		pWritten = &unlent;
+	}
+	if ( !NMapFile::Write( pszPath, *pWritten, &pSession->szMessage ) )
 		return false;
 
 	// D-19's safe save relies on this: the editor writes to a temporary path
@@ -599,7 +628,7 @@ bool SaveSessionMap( SEditorSession *pSession, const char *pszPath )
 		return false;
 	}
 	std::string szWhere;
-	if ( !NMapFile::AreEquivalent( pSession->snapshot, readBack, &szWhere ) )
+	if ( !NMapFile::AreEquivalent( *pWritten, readBack, &szWhere ) )
 	{
 		pSession->szMessage = "the written map reads back different at " + szWhere;
 		return false;
@@ -625,10 +654,12 @@ SMapObjectInfo* FindIn( CMapInfo *pMap, int nLinkID )
 // never needed more, because it knows its objects by their AI pointer and hands
 // out link IDs only when it saves (AIToLink, TemplateEditorFrame1.cpp:3069).
 // Measured on arnheim: 361 objects - river banks, ravines, flowers - all carry
-// 0. Every one of them is placed and drawn, but byLinkID keeps one engine
-// object per link ID, so it holds the last of them and FindIn finds the first:
-// an edit of link ID 0 would change one record in the file and another object
-// on screen.
+// 0. Since 2026-12-02 the open lends each of those an ID of its own
+// (NMapOverlay::LendLinkIDs), so in a session only a link ID above 0 can still
+// be shared. Every such object is placed and drawn, but byLinkID keeps one
+// engine object per link ID, so it holds the last of them and FindIn finds the
+// first: an edit would change one record in the file and another object on
+// screen.
 int CountIn( const CMapInfo &rMap, int nLinkID )
 {
 	int nCount = 0;
@@ -988,7 +1019,7 @@ bool AddObjectToSession( SEditorSession *pSession, const NMapOverlay::SAddObject
 	// game lands a reinforcement only when this is 0 (see SAddObject::nLinkWith),
 	// so a unit placed for a reinforcement group needs it.
 	add.nLinkWith = 0;
-	add.nLinkID = Max( NMapOverlay::NextLinkID( pSession->snapshot ), pSession->nLinkIDFloor );
+	add.nLinkID = NextSessionLinkID( *pSession );
 	int nLinkID = -1;
 	if ( !NMapOverlay::AddObject( &pSession->snapshot, add, &nLinkID ) )
 	{
@@ -1024,7 +1055,7 @@ bool AddObjectToSession( SEditorSession *pSession, const NMapOverlay::SAddObject
 		return false;
 	}
 	pSession->byLinkID[nLinkID] = pAIObject;
-	pSession->nLinkIDFloor = nLinkID + 1;
+	RaiseLinkIDFloor( pSession, nLinkID );
 	UpdateSessionWorld( pSession );
 	if ( pnLinkID )
 		*pnLinkID = nLinkID;
@@ -1033,7 +1064,10 @@ bool AddObjectToSession( SEditorSession *pSession, const NMapOverlay::SAddObject
 
 bool TurnsByQuarters( const SGDBObjectDesc *pDesc )
 {
-	return pDesc != 0 && ( pDesc->eGameType == SGVOGT_BUILDING || ( pDesc->eGameType == SGVOGT_OBJECT && NCameraTurn::IsFourSided( pDesc->szPath ) ) );
+	// A rock whose model's views the data holds (a terra object with turns,
+	// CMOObject::bStands) turns as a building does; one drawn flat does not.
+	return pDesc != 0 && ( pDesc->eGameType == SGVOGT_BUILDING || ( pDesc->eGameType == SGVOGT_OBJECT && NCameraTurn::IsFourSided( pDesc->szPath ) ) ||
+	                       ( pDesc->eGameType == SGVOGT_TERRAOBJ && pDesc->eVisType == SGVOT_SPRITE && NCameraTurn::ModelPath( pDesc->szPath, 1 ) != pDesc->szPath ) );
 }
 
 bool PlaceObjectInSession( SEditorSession *pSession, int nLinkID, const CVec3 &vPosIn, int nDir, int nPlayer, bool *pbRefused )
@@ -1081,7 +1115,7 @@ bool PlaceObjectInSession( SEditorSession *pSession, int nLinkID, const CVec3 &v
 		if ( TurnsByQuarters( pDesc ) )
 		{
 			nDir = NCameraTurn::Facing( nDir ) * 16384;
-			if ( nDir != 0 && NCameraTurn::StandingTurn( pDesc->szPath, pDesc->eGameType == SGVOGT_BUILDING, nDir ) == 0 )
+			if ( nDir != 0 && NCameraTurn::StandingTurn( pDesc->szPath, pDesc->eGameType != SGVOGT_OBJECT, nDir ) == 0 )
 			{
 				pSession->szMessage = "\"" + pObject->szName + "\" has no pictures of that side (the Resource Editor's Generate sides makes them)";
 				if ( pbRefused ) *pbRefused = true;
@@ -1358,7 +1392,7 @@ bool DeleteObjectInChain( SEditorSession *pSession, int nLinkID, bool *pbRefused
 		pSession->byLinkID.erase( itEngine );
 	}
 	pSession->tombstones[nLinkID] = tombstone;
-	pSession->nLinkIDFloor = Max( pSession->nLinkIDFloor, nLinkID + 1 );
+	RaiseLinkIDFloor( pSession, nLinkID );
 	UpdateSessionWorld( pSession );
 	// What else changed, for the status bar; empty when only the object went.
 	NMapOverlay::DescribeCascade( tombstone.snapshot.cascade, &pSession->szMessage );
@@ -2269,9 +2303,58 @@ bool MoveObjectsInSession( SEditorSession *pSession, const int *pnLinkIDs, int n
 	return true;
 }
 
-bool ObjectAt( SEditorSession *pSession, float sx, float sy, int *pnLinkID, bool *pbRefused )
+// A ground patch: a terra object that blocks no tile (sand, snow, grass, dirt,
+// a shell hole), told by its stats' passability, where a rock, a bank or a
+// dune has cells set. Any other stats (a terra object set's segments) are not
+// asked: the object counts as solid and answers a plain click.
+static bool BlocksNoTile( const SObjectBaseRPGStats *pStats )
+{
+	if ( pStats == 0 )
+		return false;
+	const CArray2D<BYTE> &rPassability = pStats->passability;
+	for ( int y = 0; y < rPassability.GetSizeY(); ++y )
+		for ( int x = 0; x < rPassability.GetSizeX(); ++x )
+			if ( rPassability[y][x] != 0 )
+				return false;
+	return true;
+}
+
+static bool IsGroundPatch( const SMapObject *pMapObject )
+{
+	return pMapObject->pDesc->eGameType == SGVOGT_TERRAOBJ &&
+	       BlocksNoTile( dynamic_cast<const SObjectBaseRPGStats*>( pMapObject->GetRPG() ) );
+}
+
+bool IsGroundPatchLink( SEditorSession *pSession, int nLinkID, bool *pbGround )
+{
+	*pbGround = false;
+	IObjectsDB *pObjectsDB = GetSingleton<IObjectsDB>();
+	const std::vector<SMapObjectInfo> *lists[2] = { &pSession->working.objects, &pSession->working.scenarioObjects };
+	for ( int nList = 0; nList < 2; ++nList )
+	{
+		for ( size_t i = 0; i < lists[nList]->size(); ++i )
+		{
+			const SMapObjectInfo &rObject = ( *lists[nList] )[i];
+			if ( rObject.link.nLinkID != nLinkID )
+				continue;
+			// The record's stats, as the engine object's own are (the same
+			// database entry): a type the database does not know is no patch.
+			const SGDBObjectDesc *pDesc = pObjectsDB != 0 ? pObjectsDB->GetDesc( rObject.szName.c_str() ) : 0;
+			*pbGround = pDesc != 0 && pDesc->eGameType == SGVOGT_TERRAOBJ &&
+			            BlocksNoTile( dynamic_cast<const SObjectBaseRPGStats*>( pObjectsDB->GetRPGStats( pDesc ) ) );
+			return true;
+		}
+	}
+	pSession->szMessage = NStr::Format( "the map has no object %d", nLinkID );
+	return false;
+}
+
+bool ObjectAt( SEditorSession *pSession, float sx, float sy, int *pnLinkID, int *pnSolidLinkID, bool *pbRefused )
 {
 	*pbRefused = false;
+	if ( pnSolidLinkID != 0 )
+		*pnSolidLinkID = -1;
+	bool bFound = false;
 	IScene *pScene = GetSingleton<IScene>();
 	IAIEditor *pAIEditor = GetSingleton<IAIEditor>();
 	if ( pScene == 0 || pAIEditor == 0 || pSession->pWorld == 0 )
@@ -2310,9 +2393,23 @@ bool ObjectAt( SEditorSession *pSession, float sx, float sy, int *pnLinkID, bool
 		// or not the scene still finds its invisible visual (assumption A6).
 		if ( IsHiddenLink( *pSession, it->second ) )
 			continue;
-		*pnLinkID = it->second;
-		return true;
+		if ( !bFound )
+			*pnLinkID = it->second;
+		bFound = true;
+		if ( pnSolidLinkID == 0 )
+			return true;
+		// The pick goes on past the ground's patches to the first object
+		// that stands on it (a rock a patch of sand lies over, both terra
+		// objects of one list): the Select tool's plain click takes that
+		// one, and a patch only with Alt held.
+		if ( !IsGroundPatch( pMapObject ) )
+		{
+			*pnSolidLinkID = it->second;
+			return true;
+		}
 	}
+	if ( bFound )
+		return true;
 	pSession->szMessage = "nothing to pick there";
 	*pbRefused = true;
 	return false;
@@ -3159,11 +3256,9 @@ bool WorldMatchesSession( SEditorSession *pSession )
 		if ( pMO == 0 || pMO->pAIObj == 0 || pMO->pDesc == 0 )
 			continue;
 		// Units and squads only. The world also draws objects that share a
-		// link ID - on arnheim 361 terrain objects (river banks, ravines,
-		// flowers) all carry 0, "no link ID", and byLinkID keeps one engine
-		// object per ID - which is a separate question from whether a deleted
-		// unit leaves anything behind. Edits of those are refused
-		// (RefuseSharedLinkID).
+		// link ID above 0, of which byLinkID keeps one engine object per ID -
+		// which is a separate question from whether a deleted unit leaves
+		// anything behind. Edits of those are refused (RefuseSharedLinkID).
 		if ( pMO->pDesc->eGameType != SGVOGT_UNIT && pMO->pDesc->eGameType != SGVOGT_SQUAD )
 			continue;
 		IRefCount *pOwner = pMO->pAIObj;
@@ -3425,7 +3520,7 @@ IVisObj* BuildGhostVisual( const SGDBObjectDesc *pDesc, const int nTurn )
 			return 0;
 	}
 	std::string szPath = pShown->szPath;
-	if ( nTurn != 0 && pShown->eGameType == SGVOGT_BUILDING )
+	if ( nTurn != 0 && ( pShown->eGameType == SGVOGT_BUILDING || pShown->eGameType == SGVOGT_TERRAOBJ ) )
 		szPath = NCameraTurn::ModelPath( szPath, nTurn );
 	else if ( nTurn != 0 )
 		szPath = NCameraTurn::FourSidedPath( szPath, nTurn );
