@@ -255,7 +255,15 @@ pub const specs = [_]EffectSpec{
     // Vehicle tracks: SRCBLEND=DESTCOLOR, DESTBLEND=ZERO. See colorOpFor.
     withPipelinePolicy(make(20, .special, .special_transform, 1, state_alpha_blend), .multiply, false, .none),
     make(21, .ui, .textured, 1, state_alpha_blend),
-    make(22, .ui, .textured, 1, state_alpha_blend),
+    // 22 and 23 only switch D3DRS_ZWRITEENABLE in SetupShaders: off for the
+    // flash sprites CScene::Draw draws between them, on again after. The
+    // renderer takes the write flag from the effect in force at the draw, so
+    // 22 has to say "off" itself. With make()'s default every flash wrote its
+    // whole quad into the depth buffer - nothing tests its alpha, and the
+    // glow is drawn as an upright card through the burst - and an aircraft,
+    // drawn last and tested against that depth, lost whatever lay behind the
+    // glow of the shell that hit it for as long as the glow lived.
+    withPipelinePolicy(make(22, .ui, .textured, 1, state_alpha_blend), .straight_alpha, false, .none),
     make(23, .ui, .textured, 1, state_alpha_blend),
     // 305 is the UI window pass's own id: a state-for-state clone of 3
     // (alpha test at ref 1, straight alpha, the .ui shader) whose ONLY
@@ -693,6 +701,23 @@ test "terrain effects declare the stage combines their D3D states describe" {
     try std.testing.expectEqual(BlendMode.multiply, (find(103) orelse unreachable).blend);
     try std.testing.expectEqual(BlendMode.multiply, (find(104) orelse unreachable).blend);
     try std.testing.expectEqual(BlendMode.replace, (find(101) orelse unreachable).blend);
+}
+
+test "the flash sprites leave the depth buffer alone" {
+    // CGraphicsEngine::SetupShaders: 22 is ZWRITEENABLE=false and 23 is
+    // ZWRITEENABLE=true, and CScene::Draw draws the flash sprites between
+    // them, after everything on the ground and before the aircraft. A flash
+    // that wrote depth hid the far wing of a plane behind the burst of the
+    // shell that hit it (seen in the Game on 2026-12-03).
+    try std.testing.expect(!find(16).?.depth_write);
+    try std.testing.expect(!find(22).?.depth_write);
+    try std.testing.expect(find(23).?.depth_write);
+    // The other effects whose D3D set-up writes ZWRITEENABLE: the two particle
+    // passes and the icons turn it off, 11 turns it back on.
+    for ([_]u32{ 10, 12, 14 }) |id| try std.testing.expect(!find(id).?.depth_write);
+    try std.testing.expect(find(11).?.depth_write);
+    // Switching Z writes off must not touch the blend 16 set (the test below).
+    try std.testing.expect(blendChangeFor(22) == null);
 }
 
 test "a blend survives the effects that only change Z writes" {
