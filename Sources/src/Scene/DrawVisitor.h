@@ -76,6 +76,10 @@ class CDrawVisitor : public ISceneVisitor
 	// Frames since the particle map last dropped the buckets nothing is
 	// drawing into - see Clear().
 	int nParticleSweep = 0;
+	// Whether the object visited last was an aircraft: an object hands in its
+	// body first and its icons right after it (CMeshVisObj::Visit,
+	// CSpriteVisObj::Visit), so the icons that come until the next body are its own.
+	bool bAircraftVisited = false;
 	void AddSingleMesh( IMeshVisObj *pMesh, CMeshVisList *pMeshes );
 	void AddSingleMeshUnchecked( IMeshVisObj *pMesh, CMeshVisList *pMeshes );
 public:
@@ -94,6 +98,12 @@ public:
 	std::list<SMechTrace> traces;
 	std::list<SGunTrace> gunTraces;
 	CSpriteVisList icons;									// bar and picture icons
+	// The bar and picture icons of the aircraft (VisitMeshObject's type -1):
+	// CScene::Draw draws the aircraft last, over everything on the ground and
+	// its icons, so an aircraft's own icons are kept apart and drawn after it.
+	// In 2003 they were in `icons` and a plane covered its own health bar
+	// wherever the two met on the screen.
+	CSpriteVisList aircraftIcons;
 	CTextVisList textes;									// text icons
 	typedef std::deque<SUIObject> CUIObjectsList;
 	CUIObjectsList uiObjects;							// ui objects, divided by levels

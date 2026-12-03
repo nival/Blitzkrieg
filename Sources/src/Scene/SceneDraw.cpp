@@ -645,6 +645,18 @@ void CScene::Draw( ICamera *pCamera )
 		pTerrain->DrawWarFog();
 	if ( bEnableUnits )
 		DrawMeshesChecked( pDrawVisitor->aviation, pGFX, bEnableBBs, sun, &(vViewVolumePlanes[0]) );
+	// The aircraft's own icons, over them: drawn with the other icons (as in
+	// 2003) a plane painted over its health bar wherever the two met.
+	if ( bEnableObjects && !pDrawVisitor->aircraftIcons.empty() )
+	{
+		SetupScreenDirectTransform( pGFX, matScreenProjection, bScaleGameplayProjection );
+		pGFX->SetDepthBufferMode( GFXDB_NONE );
+		pGFX->SetShadingEffect( 14 );
+		DrawSprites( pDrawVisitor->aircraftIcons );
+		pGFX->SetShadingEffect( 11 );
+		pGFX->SetDepthBufferMode( GFXDB_USE_Z );
+		RestoreGameplayDirectTransform( pGFX, matGameplayProjection, bScaleGameplayProjection );
+	}
 	if ( bScaleGameplayProjection )
 		pGFX->SetProjectionTransform( matScreenProjection );
 	pGFX->SetupDirectTransform();
