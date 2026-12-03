@@ -225,6 +225,7 @@ pub const RealBridge = struct {
         .worldToTile = worldToTile,
         .worldToMap = worldToMap,
         .objectAt = objectAt,
+        .isGroundPatch = isGroundPatch,
         .setPlacementGhost = setPlacementGhost,
         .clearPlacementGhost = clearPlacementGhost,
         .placementGhost = placementGhost,
@@ -494,8 +495,15 @@ pub const RealBridge = struct {
         return status(c.BkEditorWorldToMap(from(ptr).session, wx, wy, mx, my));
     }
 
-    fn objectAt(ptr: *anyopaque, sx: f32, sy: f32, link_id: *i32) Status {
-        return status(c.BkEditorObjectAt(from(ptr).session, sx, sy, link_id));
+    fn objectAt(ptr: *anyopaque, sx: f32, sy: f32, link_id: *i32, solid_link_id: *i32) Status {
+        return status(c.BkEditorObjectAndSolidAt(from(ptr).session, sx, sy, link_id, solid_link_id));
+    }
+
+    fn isGroundPatch(ptr: *anyopaque, link_id: i32, ground: *bool) Status {
+        var answer: c_int = 0;
+        const result = status(c.BkEditorIsGroundPatch(from(ptr).session, link_id, &answer));
+        ground.* = answer != 0;
+        return result;
     }
 
     fn setPlacementGhost(ptr: *anyopaque, name: []const u8, wx: f32, wy: f32, dir: i32) Status {

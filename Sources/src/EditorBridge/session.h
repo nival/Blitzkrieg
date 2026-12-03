@@ -168,6 +168,13 @@ struct SEditorSession
 	// One above every link ID this session has handed out or deleted, so an add
 	// never takes the ID of an object a later undo will restore.
 	int nLinkIDFloor;
+	// The link IDs this open handed to the records the file holds under link ID
+	// 0 (NMapOverlay::LendLinkIDs), sorted: a 2003 map's rocks, banks and ground
+	// patches, which the editor could otherwise draw and never name. The
+	// snapshot, the working copy and the engine all hold them; a save takes back
+	// the ones nothing refers to (SaveSessionMap). They lie far above the map's
+	// own IDs and never count for the ID a new object takes (NextSessionLinkID).
+	std::vector<int> lentLinkIDs;
 	// The engine's object layer: the map objects with visuals that the scene
 	// draws and IScene::Pick finds. Made in BkEditorStart, deleted in
 	// BkEditorStop.
@@ -239,6 +246,13 @@ struct SEditorSession
 									 bPartyTableRead( false ), nHeightsBrush( 0 ), fHeightsSpeed( 0.0f ), bHeightsPatternValid( false ), vClickRefStroke( VNULL3 ), fClickTileHeight( 0.0f ), bClickTileValid( false ), fClickAverageHeight( 0.0f ),
 									 bInstantUpdate( false ), bFitToGrid( true ), nLayerBits( LayerDefaultBits() ), nFireRangeMode( 0 ), nFireRangeGroup( -1 ) {  }
 };
+
+// The link ID the next added object takes: one above every ID of the map that
+// is not a lent one, and never one this session has handed out or deleted
+// (nLinkIDFloor). RaiseLinkIDFloor is how an ID handed out or deleted is noted;
+// a lent one is passed over, it is out of a new object's reach anyway.
+int NextSessionLinkID( const SEditorSession &rSession );
+void RaiseLinkIDFloor( SEditorSession *pSession, int nLinkID );
 
 // Reads pszPath into the session and builds the engine state the editor draws
 // and edits through: shades, the AI editor, the terrain in the scene, and one
@@ -421,7 +435,14 @@ void UpdateSessionWorld( SEditorSession *pSession );
 
 // The object under a screen point, as a link ID. Returns false with the reason
 // in szMessage; pbRefused tells "nothing pickable there" apart from a failure.
-bool ObjectAt( SEditorSession *pSession, float sx, float sy, int *pnLinkID, bool *pbRefused );
+// pnSolidLinkID (which may be null) takes the first object under the point
+// that is not a ground patch - a terra object that blocks no tile - or -1
+// when only patches lie there.
+bool ObjectAt( SEditorSession *pSession, float sx, float sy, int *pnLinkID, int *pnSolidLinkID, bool *pbRefused );
+// Whether the record under a link ID is a ground patch, by the same rule, for
+// the rubber bands' answers. False with the reason in szMessage when the map
+// holds no such record.
+bool IsGroundPatchLink( SEditorSession *pSession, int nLinkID, bool *pbGround );
 
 // The camera, one frame, and the two conversions picking needs.
 bool SetSessionCamera( SEditorSession *pSession, float wx, float wy );

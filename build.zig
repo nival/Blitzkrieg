@@ -3763,7 +3763,7 @@ pub fn build(b: *std.Build) void {
     editor_kit_views_run.has_side_effects = true;
     editor_kit_views_run.step.dependOn(bk_views_step);
     editor_kit_views_run.step.dependOn(bk_sprite.install);
-    const editor_kit_views_step = b.step("camera-turn-kit-editor-reads-it", "Lay the kit views of E_House01_1, A_H07_1 and E_WB_01 over their turns with bk-views side and kit into a scratch mod, open a map of them in the installed Map Editor with that mod, turn two with E, and measure that the side the editor draws of each is its kit view's fixture picture and not the turn bk-views side drew; the shots stay in zig-out/local-test/camera-turn/kit-editor");
+    const editor_kit_views_step = b.step("camera-turn-kit-editor-reads-it", "Lay the kit views of E_House01_1, A_H07_1 and E_WB_01 over their turns with bk-views side and kit, and the rock A_Mount_03's as its turns (kit --own-turns), into a scratch mod, open a map of them in the installed Map Editor with that mod, turn three with E, and measure that the side the editor draws of each is its kit view's fixture picture and not the turn bk-views side drew (the rock: not its 2003 picture); the shots stay in zig-out/local-test/camera-turn/kit-editor");
     editor_kit_views_step.dependOn(&editor_kit_views_tests.step);
     if (test_mode == .run) editor_kit_views_step.dependOn(&editor_kit_views_run.step);
 

@@ -219,10 +219,13 @@ pub fn ViewWith(comptime Input: type) type {
         }
 
         /// The event with the modifier state stamped on its pointer.
-        fn withCtrl(event: tools.Event, ctrl: bool) tools.Event {
+        fn withModifiers(event: tools.Event, ctrl: bool, alt: bool) tools.Event {
             var stamped = event;
             switch (stamped) {
-                .press, .drag, .release, .right_press, .right_drag, .right_release, .double_click => |*pointer| pointer.ctrl = ctrl,
+                .press, .drag, .release, .right_press, .right_drag, .right_release, .double_click => |*pointer| {
+                    pointer.ctrl = ctrl;
+                    pointer.alt = alt;
+                },
                 .key => {},
             }
             return stamped;
@@ -442,8 +445,11 @@ pub fn ViewWith(comptime Input: type) type {
         fn isSelectDoubleClick(self: *Self, editor: *Editor, button: anytype) bool {
             _ = self;
             if (Input.modState() & (sdl3.c.SDL_KMOD_CTRL | sdl3.c.SDL_KMOD_SHIFT) != 0) return false;
-            const pointer = editor.resolve(button.x, button.y) catch return true;
-            const object = pointer.object orelse return false;
+            var pointer = editor.resolve(button.x, button.y) catch return true;
+            // The same answer the click itself takes: a ground patch only
+            // with Alt held.
+            pointer.alt = Input.modState() & sdl3.c.SDL_KMOD_ALT != 0;
+            const object = pointer.selectable() orelse return false;
             return editor.isSelected(object);
         }
 
@@ -990,10 +996,12 @@ pub fn ViewWith(comptime Input: type) type {
         }
 
         fn dispatch(self: *Self, editor: *Editor, raw_event: tools.Event) void {
-            // The modifier travels with the pointer (04-07): the Fence tool's
-            // Ctrl flips a single fence. Read where the event is handled, so a
-            // scripted event and a real one see the same thing.
-            const event = withCtrl(raw_event, Input.modState() & sdl3.c.SDL_KMOD_CTRL != 0);
+            // The modifiers travel with the pointer (04-07): the Fence tool's
+            // Ctrl flips a single fence, the Select tool's Alt takes a ground
+            // patch. Read where the event is handled, so a scripted event and
+            // a real one see the same thing.
+            const mods = Input.modState();
+            const event = withModifiers(raw_event, mods & sdl3.c.SDL_KMOD_CTRL != 0, mods & sdl3.c.SDL_KMOD_ALT != 0);
             const result = switch (self.tool) {
                 .select => self.selector.handle(editor, event),
                 .brush => self.brush.handle(editor, event),

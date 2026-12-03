@@ -24,7 +24,33 @@ pub const Buttons = struct { left: bool = false, right: bool = false, middle: bo
 /// 100 pixels to 1.0.
 /// `ctrl` is the modifier as the view read it with the event (04-07): the
 /// Fence tool's flip of a single fence. It is a modifier, never a right click.
-pub const Pointer = struct { world_x: f32, world_y: f32, map_x: f32, map_y: f32, tile: ?[2]i32 = null, object: ?i32 = null, screen_x: f32 = 0, screen_y: f32 = 0, ctrl: bool = false, buttons: Buttons = .{} };
+/// `object` is whatever lies under the point, a ground patch too (sand, snow,
+/// grass: a terra object that blocks no tile); `solid` is the first object
+/// under it that is not one, null over bare ground or a patch alone. `alt` is
+/// the Alt key, read as `ctrl` is: the Select tool takes `solid` on a plain
+/// press and `object` with Alt held (`selectable`), since a 2003 map's own
+/// patches have link IDs while the map is open and would otherwise answer
+/// every click on the ground (2026-12-03).
+pub const Pointer = struct {
+    world_x: f32,
+    world_y: f32,
+    map_x: f32,
+    map_y: f32,
+    tile: ?[2]i32 = null,
+    object: ?i32 = null,
+    solid: ?i32 = null,
+    screen_x: f32 = 0,
+    screen_y: f32 = 0,
+    ctrl: bool = false,
+    alt: bool = false,
+    buttons: Buttons = .{},
+
+    /// What a click of the Select tool takes: the object that stands under
+    /// the point, or with Alt held whatever lies there, a ground patch too.
+    pub fn selectable(self: Pointer) ?i32 {
+        return if (self.alt) self.object else self.solid;
+    }
+};
 /// `enter`, `insert`, `escape` and `space` are the MFC editor's keys for
 /// finishing, toggling and cancelling a gesture (04-03, C13); the M1 tools
 /// ignore them.
@@ -222,7 +248,25 @@ pub const Selector = struct {
     /// in the pick's own order. Empty when nothing is there.
     fn candidatesUnder(editor: *Editor, pointer: Pointer) EditError![]i32 {
         const r: f32 = 6; // screen pixels half a box, a click's own reach
-        return pickObjects(editor, pointer.screen_x - r, pointer.screen_y - r, pointer.screen_x + r, pointer.screen_y + r);
+        const found = try pickObjects(editor, pointer.screen_x - r, pointer.screen_y - r, pointer.screen_x + r, pointer.screen_y + r);
+        return withoutGround(editor, found, pointer.alt);
+    }
+
+    /// A pick's answer as the Select tool takes it: without the ground's
+    /// patches unless Alt is held (Pointer.selectable's rule, for the
+    /// rubber bands and the cycle). Takes the slice over and answers one the
+    /// caller frees, in the pick's own order.
+    fn withoutGround(editor: *Editor, links: []i32, alt: bool) EditError![]i32 {
+        if (alt) return links;
+        var kept: usize = 0;
+        for (links) |link_id| {
+            if (editor.isGroundPatch(link_id)) continue;
+            links[kept] = link_id;
+            kept += 1;
+        }
+        if (kept == links.len) return links;
+        defer editor.allocator.free(links);
+        return editor.allocator.dupe(i32, links[0..kept]);
     }
 
     /// Back to the idle state without dropping the two buffers: assigning a
@@ -268,9 +312,12 @@ pub const Selector = struct {
                     self.cycle.appendSlice(editor.allocator, found) catch {};
                     self.cycle_index = 0;
                 } else |err| if (err != error.Refused) return err;
-                const link_id = pointer.object orelse {
+                const link_id = pointer.selectable() orelse {
                     // Empty ground: the press clears and starts the band (the
                     // MFC's ClearAllSelection and Begin, ObjectPlacerState.cpp:510-520).
+                    // A ground patch is empty ground to a plain press, so a
+                    // drag from it bands instead of moving the patch; Alt
+                    // takes the patch (Pointer.selectable).
                     editor.selection = null;
                     editor.clearSelection();
                     self.gesture = 0;
@@ -442,11 +489,14 @@ pub const Selector = struct {
         if (band.ctrl) {
             const end_tile = pointer.tile orelse band.tile orelse return;
             const start_tile = band.tile orelse end_tile;
-            const members = try pickObjectsInTiles(editor, start_tile, end_tile);
+            // Either band leaves the ground's patches out unless Alt is held
+            // as it is let go: Alt at the press, on a patch, takes that
+            // patch instead of starting a band.
+            const members = try withoutGround(editor, try pickObjectsInTiles(editor, start_tile, end_tile), pointer.alt);
             defer editor.allocator.free(members);
             editor.selectionReplace(members);
         } else {
-            const members = try pickObjects(editor, band.screen_x, band.screen_y, pointer.screen_x, pointer.screen_y);
+            const members = try withoutGround(editor, try pickObjects(editor, band.screen_x, band.screen_y, pointer.screen_x, pointer.screen_y), pointer.alt);
             defer editor.allocator.free(members);
             editor.selectionReplace(members);
         }
@@ -849,6 +899,79 @@ test "the selector's right click alone deselects, and a right click with the lef
     try selector.handle(&editor, .{ .right_press = held });
     try testing.expectEqual(@as(?i32, 1), editor.selection);
     try selector.handle(&editor, .{ .release = held });
+}
+
+test "a plain click passes a ground patch over, and Alt takes it" {
+    var fake = try testFixture(testing.allocator);
+    defer fake.deinit();
+    fake.ground_names = &.{"A_Sand_01"};
+    var editor = try opened(&fake);
+    defer editor.deinit();
+    const sand = try editor.addObject("A_Sand_01", 140, 140, 0, 0);
+    var selector: Selector = .{};
+    defer selector.deinit(testing.allocator);
+    // The pointer over the patch names it, but not as an object that stands.
+    const over = try at(&editor, 140, 140);
+    try testing.expectEqual(@as(?i32, sand), over.object);
+    try testing.expectEqual(@as(?i32, null), over.solid);
+    // A plain press there is a press on bare ground: it clears the selection
+    // and starts the band, so the drag that follows moves nothing.
+    try selector.handle(&editor, .{ .press = try at(&editor, 40, 40) });
+    try selector.handle(&editor, .{ .release = try at(&editor, 40, 40) });
+    try testing.expectEqual(@as(usize, 1), editor.selectionCount());
+    const depth = editor.history.undo_stack.items.len;
+    try selector.handle(&editor, .{ .press = over });
+    try testing.expectEqual(@as(usize, 0), editor.selectionCount());
+    try testing.expect(selector.band != null);
+    try selector.handle(&editor, .{ .drag = try at(&editor, 150, 150) });
+    try selector.handle(&editor, .{ .release = try at(&editor, 150, 150) });
+    try testing.expectEqual(depth, editor.history.undo_stack.items.len);
+    try testing.expectEqual(@as(f32, 140), editor.document.find(sand).?.x);
+    // The band it drew holds the patch and leaves it out; let go with Alt
+    // held, the same band takes it. The Ctrl band, by tiles, likewise.
+    try testing.expectEqual(@as(usize, 0), editor.selectionCount());
+    var band_end = try at(&editor, 150, 150);
+    band_end.alt = true;
+    try selector.handle(&editor, .{ .press = try at(&editor, 130, 130) });
+    try selector.handle(&editor, .{ .release = band_end });
+    try testing.expect(editor.isSelected(sand));
+    var tiles_from = try at(&editor, 130, 130);
+    tiles_from.ctrl = true;
+    var tiles_to = try at(&editor, 150, 150);
+    tiles_to.ctrl = true;
+    try selector.handle(&editor, .{ .press = tiles_from });
+    try selector.handle(&editor, .{ .release = tiles_to });
+    try testing.expect(!editor.isSelected(sand));
+    tiles_to.alt = true;
+    try selector.handle(&editor, .{ .press = tiles_from });
+    try selector.handle(&editor, .{ .release = tiles_to });
+    try testing.expect(editor.isSelected(sand));
+    // Alt + click takes the patch, and an Alt drag moves it as any object.
+    editor.clearSelection();
+    var alt = over;
+    alt.alt = true;
+    try selector.handle(&editor, .{ .press = alt });
+    try testing.expect(editor.isSelected(sand));
+    try testing.expectEqual(@as(usize, 1), editor.selectionCount());
+    var alt_to = try at(&editor, 150, 150);
+    alt_to.alt = true;
+    try selector.handle(&editor, .{ .drag = alt_to });
+    try selector.handle(&editor, .{ .release = alt_to });
+    try testing.expectEqual(depth + 1, editor.history.undo_stack.items.len);
+    try testing.expect(editor.document.find(sand).?.x != 140);
+    // An object that stands over the patch answers the plain click.
+    const tank = try editor.addObject("T34", 150, 150, 0, 0);
+    const both = try at(&editor, 150, 150);
+    try testing.expectEqual(@as(?i32, tank), both.solid);
+    // And under a patch it still does: the solid answer passes the patch over.
+    const under = try editor.addObject("T34", 60, 200, 0, 0);
+    _ = try editor.addObject("A_Sand_01", 60, 200, 0, 0);
+    const covered = try at(&editor, 60, 200);
+    try testing.expect(covered.object != under);
+    try testing.expectEqual(@as(?i32, under), covered.solid);
+    try selector.handle(&editor, .{ .press = covered });
+    try selector.handle(&editor, .{ .release = covered });
+    try testing.expect(editor.isSelected(under));
 }
 
 test "Ctrl+click toggles members, a plain click replaces, and a press on nothing clears the whole set" {

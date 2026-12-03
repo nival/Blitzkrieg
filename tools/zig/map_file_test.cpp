@@ -1879,6 +1879,125 @@ static void TestM2FindReferences()
 	Check( refs.empty(), "link ID 0 finds nothing, though records list it" );
 }
 
+// 2026-12-02: the editor lends an ID to every record a map holds under link ID
+// 0, so a 2003 map's rocks and ground patches can be named, and a save takes
+// back the ones nothing refers to. The map here is coldwinter with eight such
+// records put in, six plain and two scenario objects, whatever it held before.
+static void TestLentLinkIDs()
+{
+	const char *pszCold = "Data\\Maps\\Multiplayer\\coldwinter.bzm";
+	CMapInfo original;
+	if ( !ReadFresh( pszCold, &original ) || !Check( !original.objects.empty(), "coldwinter has objects" ) )
+		return;
+	const std::vector<int> own = FindUsableLinkIDs( original, 1 );
+	if ( !Check( own.size() == 1, "coldwinter has an object with a link ID of its own" ) )
+		return;
+	for ( int i = 0; i < 8; ++i )
+	{
+		SMapObjectInfo object = original.objects[0];
+		object.link.nLinkID = 0;
+		object.link.nLinkWith = 0;
+		object.nScriptID = -1;
+		object.vPos.x += 32.0f * float( i + 1 );
+		( i < 6 ? original.objects : original.scenarioObjects ).push_back( object );
+	}
+	size_t nZeros = 0;
+	const std::vector<SMapObjectInfo> *lists[2] = { &original.objects, &original.scenarioObjects };
+	for ( int nList = 0; nList < 2; ++nList )
+		for ( size_t i = 0; i < lists[nList]->size(); ++i )
+			if ( ( *lists[nList] )[i].link.nLinkID == 0 )
+				++nZeros;
+	const int nFirst = NMapOverlay::NextLinkID( original ) + NMapOverlay::LENT_LINK_ID_GAP;
+
+	CMapInfo map = original;
+	std::vector<int> lent;
+	Check( NMapOverlay::LendLinkIDs( &map, &lent ) == int( nZeros ) && lent.size() == nZeros, "every record under link ID 0 is lent an ID" );
+	if ( lent.size() < 8 )
+		return;
+	bool bCountedUp = true;
+	for ( size_t i = 0; i < lent.size(); ++i )
+		bCountedUp = bCountedUp && lent[i] == nFirst + int( i );
+	Check( bCountedUp, "counted up from the gap above the first free one, in order" );
+	// A new object's ID does not see them: it is the one the map would give
+	// with nothing lent, and stays so as objects are added.
+	Check( NMapOverlay::NextLinkID( map, lent ) == NMapOverlay::NextLinkID( original ), "the next link ID is the one of the map before the lending" );
+	{
+		CMapInfo grown = map;
+		NMapOverlay::SAddObject add;
+		add.szName = original.objects[0].szName;
+		add.nLinkID = NMapOverlay::NextLinkID( grown, lent );
+		int nAdded = -1;
+		Check( NMapOverlay::AddObject( &grown, add, &nAdded ) && nAdded == NMapOverlay::NextLinkID( original ), "an added object takes it" );
+		Check( NMapOverlay::NextLinkID( grown, lent ) == nAdded + 1, "and the one after follows it" );
+		// The map's own IDs within a tool's batch of the lent ones: above all.
+		add.nLinkID = lent.front() - NMapOverlay::LENT_LINK_ID_BATCH;
+		Check( NMapOverlay::AddObject( &grown, add, &nAdded ), "an object right below the lent IDs is added" );
+		Check( NMapOverlay::NextLinkID( grown, lent ) == lent.back() + 1, "then the next link ID is above the lent ones" );
+		Check( NMapOverlay::NextLinkID( grown, std::vector<int>() ) == NMapOverlay::NextLinkID( grown ), "with nothing lent it is the plain one" );
+	}
+	// The lists' own order, and nothing else about a record changes: taking the
+	// lent IDs out one by one in that order gives the map as it was.
+	{
+		size_t nNext = 0;
+		bool bInOrder = true, bOthersKept = true;
+		const std::vector<SMapObjectInfo> *lentLists[2] = { &map.objects, &map.scenarioObjects };
+		for ( int nList = 0; nList < 2; ++nList )
+			for ( size_t i = 0; i < lentLists[nList]->size(); ++i )
+			{
+				const int nWas = ( *lists[nList] )[i].link.nLinkID, nIs = ( *lentLists[nList] )[i].link.nLinkID;
+				if ( nWas == 0 )
+					bInOrder = bInOrder && nNext < lent.size() && nIs == lent[nNext++];
+				else
+					bOthersKept = bOthersKept && nIs == nWas;
+			}
+		Check( bInOrder, "objects first, then scenario objects, each list in its own order" );
+		Check( bOthersKept, "a record with a link ID keeps it" );
+	}
+	std::vector<int> again;
+	Check( NMapOverlay::LendLinkIDs( &map, &again ) == 0 && again.empty(), "a second lending finds nothing left to lend" );
+
+	std::string szWhere;
+	CMapInfo back = map;
+	Check( NMapOverlay::TakeBackLinkIDs( &back, lent ) == int( nZeros ), "with nothing referring to them, every lent ID goes back" );
+	Check( NMapFile::AreEquivalent( original, back, &szWhere ), ( "and the map is as it was: " + szWhere ).c_str() );
+
+	// One of each reference keeps its ID; the last eight lent are the records
+	// put in above, which nothing in coldwinter names.
+	const size_t nBase = lent.size() - 8;
+	const int nUnit = lent[nBase], nTarget = lent[nBase + 1], nGun = lent[nBase + 2], nTruck = lent[nBase + 3];
+	const int nHost = lent[nBase + 4], nPiece = lent[nBase + 5], nSpan = lent[nBase + 6], nMoved = lent[nBase + 7];
+	CMapInfo edited = map;
+	NMapRecords::InsertStartCommand( &edited, -1, MakeStartCommand( nUnit, -1, nTarget ) );
+	NMapRecords::InsertReservePosition( &edited, -1, SBattlePosition( nGun, nTruck, CVec2( 100.0f, 100.0f ) ) );
+	if ( SMapObjectInfo *pPassenger = const_cast<SMapObjectInfo*>( ObjectByLinkID( edited, own[0] ) ) )
+		pPassenger->link.nLinkWith = nHost;
+	SEntrenchmentInfo trench;
+	trench.sections.push_back( SEntrenchmentInfo::TSegment( 1, nPiece ) );
+	NMapRecords::InsertEntrenchment( &edited, -1, trench );
+	NMapRecords::InsertBridgeEntry( &edited, -1, std::vector<int>( 1, nSpan ) );
+	if ( SMapObjectInfo *pMoved = const_cast<SMapObjectInfo*>( ObjectByLinkID( edited, nMoved ) ) )
+	{
+		pMoved->vPos.y += 64.0f;
+		pMoved->nDir = 16384;
+	}
+	CMapInfo expected = edited;
+	const std::vector<SMapObjectInfo> *editedLists[2] = { &edited.objects, &edited.scenarioObjects };
+	std::vector<SMapObjectInfo> *expectedLists[2] = { &expected.objects, &expected.scenarioObjects };
+	for ( int nList = 0; nList < 2; ++nList )
+		for ( size_t i = 0; i < editedLists[nList]->size(); ++i )
+		{
+			const int nLinkID = ( *editedLists[nList] )[i].link.nLinkID;
+			const bool bLent = std::find( lent.begin(), lent.end(), nLinkID ) != lent.end();
+			const bool bNamed = nLinkID == nUnit || nLinkID == nTarget || nLinkID == nGun || nLinkID == nTruck ||
+			                    nLinkID == nHost || nLinkID == nPiece || nLinkID == nSpan;
+			if ( bLent && !bNamed )
+				( *expectedLists[nList] )[i].link.nLinkID = 0;
+		}
+	Check( NMapOverlay::TakeBackLinkIDs( &edited, lent ) == int( nZeros ) - 7, "the seven a record names keep their IDs" );
+	Check( NMapFile::AreEquivalent( expected, edited, &szWhere ),
+	       ( "a unit, a target, a gun, a truck, a host, a trench piece and a span stay named, a moved rock goes back to 0: " + szWhere ).c_str() );
+}
+
 typedef std::function<void( const SLoadMapInfo&, const NMapOverlay::SDeletedObject& )> TCascadeVerify;
 
 // One cascade rule: the delete written, read back and compared, its restore
@@ -3708,6 +3827,7 @@ static int Run( int argc, char **argv )
 	TestM2RecordOps();
 	TestM2ScriptAreaConversion();
 	TestM2FindReferences();
+	TestLentLinkIDs();
 	TestM2CascadeKinds();
 	TestM2VsoBuilder();
 	TestVertexAltitudeBytes();

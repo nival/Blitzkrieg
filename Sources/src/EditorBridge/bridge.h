@@ -264,7 +264,11 @@ BkEditorStatus BkEditorPlacementGhost( BkEditorSession *session, int *out_shown,
 /* The map as the bridge holds it - the snapshot with the session's edits in
    it - one record per object, objects before scenario objects, in file order.
    Like BkEditorCatalogue, out_count is always the total, and a buffer too
-   short for it is BK_EDITOR_REFUSED with nothing written past capacity. */
+   short for it is BK_EDITOR_REFUSED with nothing written past capacity.
+   No record's link_id is 0: an object the file holds under link ID 0 ("no link
+   ID": a 2003 map's rocks, banks and ground patches) has one of its own from
+   the open on, which a save writes as 0 again unless something refers to it
+   by then (2026-12-02; NMapOverlay::LendLinkIDs and TakeBackLinkIDs). */
 typedef struct
 {
 	int link_id;
@@ -998,6 +1002,21 @@ BkEditorStatus BkEditorCaptureFrame( BkEditorSession *session, const char *path_
    selects the whole squad (ObjectPlacerState.cpp:409). BK_EDITOR_REFUSED
    means nothing pickable is there. */
 BkEditorStatus BkEditorObjectAt( BkEditorSession *session, float sx, float sy, int *out_link_id );
+/* The same pick, answered twice (2026-12-03): *out_link_id as BkEditorObjectAt
+   answers it, and *out_solid_link_id the first object under the point that is
+   not a ground patch, -1 when only patches lie there. A ground patch is a
+   terra object that blocks no tile (sand, snow, grass, dirt, a shell hole;
+   its stats' passability holds no set cell), where a rock, a bank or a dune
+   blocks. Since a 2003 map's own patches have link IDs while it is open (see
+   BkEditorObjects), a click on bare ground would take the patch lying there:
+   the Select tool takes the solid answer on a plain click and the first one
+   with Alt held. Both are -1 under BK_EDITOR_REFUSED. */
+BkEditorStatus BkEditorObjectAndSolidAt( BkEditorSession *session, float sx, float sy, int *out_link_id, int *out_solid_link_id );
+/* Whether the object under a link ID is a ground patch, by the same rule
+   (*out_ground 1 or 0): what the Select tool leaves out of a rubber band's
+   answer unless Alt is held as the band is let go. BK_EDITOR_REFUSED when the
+   map holds no object under the link ID. */
+BkEditorStatus BkEditorIsGroundPatch( BkEditorSession *session, int link_id, int *out_ground );
 
 /* The rubber band's pick (M3, D-25): the link IDs of every object the
    screen rectangle (window pixels, any two opposite corners, normalized

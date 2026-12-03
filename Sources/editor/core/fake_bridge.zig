@@ -421,6 +421,10 @@ pub const FakeBridge = struct {
     /// objects list (not scenario objects) carrying one are skipped by
     /// `objectAt`. A view setting: forgotten by an open, as the real one.
     hidden_script_ids: std.ArrayListUnmanaged(i32) = .empty,
+    /// The names of the ground's patches, for a test to set: an object so
+    /// named blocks no tile, and `objectAt`'s solid answer passes it over as
+    /// the real bridge passes sand and snow over.
+    ground_names: []const []const u8 = &.{},
     /// The Place tool's ghost (PARITY O7): a scene object only, so it is in none
     /// of the lists, none of the history and none of the saved bytes - it is
     /// here only so a test can read what the tool asked the engine to show.
@@ -1258,6 +1262,7 @@ pub const FakeBridge = struct {
         .worldToTile = worldToTile,
         .worldToMap = worldToMap,
         .objectAt = objectAt,
+        .isGroundPatch = isGroundPatch,
         .setPlacementGhost = setPlacementGhost,
         .clearPlacementGhost = clearPlacementGhost,
         .placementGhost = placementGhost,
@@ -5805,8 +5810,11 @@ pub const FakeBridge = struct {
         return .ok;
     }
 
-    fn objectAt(ptr: *anyopaque, sx: f32, sy: f32, link_id: *i32) Status {
+    fn objectAt(ptr: *anyopaque, sx: f32, sy: f32, link_id: *i32, solid_link_id: *i32) Status {
         const self = from(ptr);
+        link_id.* = -1;
+        solid_link_id.* = -1;
+        var found = false;
         // The last one listed wins, as the topmost drawn would.
         var index = self.objects_list.items.len;
         while (index != 0) {
@@ -5821,11 +5829,33 @@ pub const FakeBridge = struct {
             if (@abs(x - sx) <= pick_radius and @abs(y - sy) <= pick_radius) {
                 // A soldier answers his squad's link ID (M3, D-25), as the
                 // real bridge answers it.
-                link_id.* = self.pickLinkFor(object.link_id);
+                if (!found) link_id.* = self.pickLinkFor(object.link_id);
+                found = true;
+                // The solid answer goes on past the ground's patches.
+                if (self.isGround(object)) continue;
+                solid_link_id.* = self.pickLinkFor(object.link_id);
                 return .ok;
             }
         }
+        return if (found) .ok else .refused;
+    }
+
+    fn isGroundPatch(ptr: *anyopaque, link_id: i32, ground: *bool) Status {
+        const self = from(ptr);
+        ground.* = false;
+        for (self.objects_list.items) |object| {
+            if (object.link_id != link_id) continue;
+            ground.* = self.isGround(object);
+            return .ok;
+        }
         return .refused;
+    }
+
+    fn isGround(self: *const FakeBridge, object: ObjectRecord) bool {
+        for (self.ground_names) |name| {
+            if (std.mem.eql(u8, name, object.nameSlice())) return true;
+        }
+        return false;
     }
 
     /// The drawn world point of an object, the same point `objectAt` picks

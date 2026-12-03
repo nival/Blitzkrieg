@@ -65,6 +65,9 @@ const Object = struct {
     at: [2]f64,
     keys: []const u8,
     facing: usize,
+    /// A rock: a terra object whose turns are its model's own views, laid by
+    /// bk-views kit --own-turns (fixtures/bk-views/kit-objects).
+    rock: bool = false,
 };
 
 const objects = [_]Object{
@@ -284,15 +287,20 @@ test "the Map Editor turns buildings and a prop of four sides by the Game's rule
 /// (`camera-turn-kit-editor-reads-it`; tools/zig/fixtures/bk-views/kit-views,
 /// tools/blender/README.md): E_House01_1 left at facing 0 (its kit view of turn
 /// 0 lies over the 2003 folder, and over its hand model's), A_H07_1 turned to
-/// facing 1 and the warehouse E_WB_01 to facing 2. The editor's sun never
+/// facing 1 and the warehouse E_WB_01 to facing 2; and the rock A_Mount_03
+/// (fixtures/bk-views/kit-objects) turned to facing 1. The editor's sun never
 /// turns and its camera stays at step 0: it shows each turn under light index
 /// 0, the 2003 light (`<state>_<turn>_l0.png`).
 const kit_objects = [_]Object{
     .{ .name = "E_House01_1", .folder = "Data/Buildings/europe/summer/e_house01_1", .building = true, .at = .{ -300, -300 }, .keys = "", .facing = 0 },
     .{ .name = "A_H07_1", .folder = "Data/Buildings/africa/summer/a_h07_1", .building = true, .at = .{ 300, 300 }, .keys = "E", .facing = 1 },
     .{ .name = "E_WB_01", .folder = "Data/Buildings/europe/summer/e_wb/01", .building = true, .at = .{ 300, -300 }, .keys = "EE", .facing = 2 },
+    // The rock A_Mount_03 turned to facing 1 (2026-12-02: the Map Editor turns
+    // a rock whose model's views the data holds by quarters, as a building).
+    .{ .name = "A_Mount_03", .folder = "Data/Objects/TerraObjects/Africa/Summer/A_Mount/03", .building = true, .at = .{ -300, 300 }, .keys = "E", .facing = 1, .rock = true },
 };
 const kit_views_dir = "tools/zig/fixtures/bk-views/kit-views";
+const kit_objects_dir = "tools/zig/fixtures/bk-views/kit-objects";
 
 test "the Map Editor shows kit views with the mod: each building's side is its fixture picture, not the turn bk-views side drew" {
     const io = testing.io;
@@ -320,20 +328,28 @@ test "the Map Editor shows kit views with the mod: each building's side is its f
     var drew: [kit_objects.len]game_views.Sprite = undefined;
     for (kit_objects, 0..) |object, o| {
         const base = std.fs.path.basename(object.folder);
-        const under = object.folder["Data/Buildings/".len..];
-        const kit_dir = try std.fmt.allocPrint(allocator, "{s}/{s}", .{ kit_views_dir, under });
+        const data_root: []const u8 = if (object.rock) "Data/Objects/" else "Data/Buildings/";
+        const under = object.folder[data_root.len..];
+        const fixtures: []const u8 = if (object.rock) kit_objects_dir else kit_views_dir;
+        const kit_dir = try std.fmt.allocPrint(allocator, "{s}/{s}", .{ fixtures, under });
         const hand = if (cwd.access(io, try std.fmt.allocPrint(allocator, "tools/zig/fixtures/bk-views/hand-models/{s}.json", .{base}), .{})) |_| true else |_| false;
         const turned = try std.fs.path.join(allocator, &.{ root, "turned", object.name });
         try cwd.createDirPath(io, turned);
-        try game_views.runTool(io, allocator, tool, &.{ "side", object.folder, if (hand) "0,1,2,3,1l1,2l2,3l3" else "1,2,3,1l1,2l2,3l3", turned, work });
-        try game_views.runTool(io, allocator, tool, &.{ "kit", kit_dir, object.folder, turned, try std.fs.path.join(allocator, &.{ data, "buildings", std.fs.path.dirname(under).? }) });
+        if (object.rock) {
+            // `side` draws no turns of a terra object: its turns are its kit views alone.
+            try game_views.runTool(io, allocator, tool, &.{ "kit", kit_dir, object.folder, "--own-turns", try std.fs.path.join(allocator, &.{ data, "objects", std.fs.path.dirname(under).? }) });
+        } else {
+            try game_views.runTool(io, allocator, tool, &.{ "side", object.folder, if (hand) "0,1,2,3,1l1,2l2,3l3" else "1,2,3,1l1,2l2,3l3", turned, work });
+            try game_views.runTool(io, allocator, tool, &.{ "kit", kit_dir, object.folder, turned, try std.fs.path.join(allocator, &.{ data, "buildings", std.fs.path.dirname(under).? }) });
+        }
         const views_json = try cwd.readFileAlloc(io, try std.fmt.allocPrint(allocator, "{s}/views.json", .{kit_dir}), allocator, .limited(1 << 20));
         const kit_views = (try std.json.parseFromSliceLeaky(std.json.Value, allocator, views_json, .{})).object.get("states").?.object.get("1").?.object;
         for (&kit_sprites[o], 0..) |*sprite, k| {
             const zero = try std.json.parseFromValueLeaky(struct { zero: [2]i32 }, allocator, kit_views.get(try std.fmt.allocPrint(allocator, "{d}", .{k})).?.object.get("l").?.object.get("0").?, .{ .ignore_unknown_fields = true });
             sprite.* = .{ .image = try views.readRgbaPng(allocator, try cwd.readFileAlloc(io, try std.fmt.allocPrint(allocator, "{s}/1_{d}_l0.png", .{ kit_dir, k }), allocator, .limited(64 << 20))), .anchor = zero.zero };
         }
-        const drew_folder = if (object.facing != 0) try std.fmt.allocPrint(allocator, "{s}/{s}_r{d}", .{ turned, base, object.facing }) else if (hand) try std.fs.path.join(allocator, &.{ turned, base }) else object.folder;
+        // A rock without its views is its 2003 picture, laid flat.
+        const drew_folder = if (object.rock) object.folder else if (object.facing != 0) try std.fmt.allocPrint(allocator, "{s}/{s}_r{d}", .{ turned, base, object.facing }) else if (hand) try std.fs.path.join(allocator, &.{ turned, base }) else object.folder;
         drew[o] = try game_views.decompose(io, allocator, tool, drew_folder, try std.fmt.allocPrint(allocator, "{s}/sprites/{d}-side", .{ root, o }));
     }
     try writeMod(io, allocator, data, &kit_objects);

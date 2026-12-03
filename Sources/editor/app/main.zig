@@ -78,8 +78,10 @@ const default_game_reads_it_m3_log = "zig-out/local-test/map-editor-game-reads-i
 const default_auto_dir = "zig-out/local-test/map-editor-auto";
 
 /// The point Task 1's headless test launch places its unit at: the smoke's
-/// own measured free ground (smoke.zig's place_at), so this mode never has
-/// to characterise a shipped map's terrain a second time.
+/// own measured free ground (smoke.zig's place_at until 2026-12-02: a snow
+/// patch lies here, which answers a click since then and which a placement
+/// does not mind), so this mode never has to characterise a shipped map's
+/// terrain a second time.
 const game_reads_it_offset = struct {
     const dx: f32 = -40;
     const dy: f32 = -120;

@@ -294,6 +294,8 @@ static void TestEntryPointsBeforeAMap( BkEditorSession *pSession )
 		{ "BkEditorScreenSize", [&] { return BkEditorScreenSize( 0, &nInt, &nInt2 ); } },
 		{ "BkEditorCaptureFrame", [&] { return BkEditorCaptureFrame( 0, "zig-out/local-test/should-not-exist.tga" ); } },
 		{ "BkEditorObjectAt", [&] { return BkEditorObjectAt( 0, 0, 0, &nInt ); } },
+		{ "BkEditorObjectAndSolidAt", [&] { return BkEditorObjectAndSolidAt( 0, 0, 0, &nInt, &nInt2 ); } },
+		{ "BkEditorIsGroundPatch", [&] { return BkEditorIsGroundPatch( 0, 1, &nInt ); } },
 		{ "BkEditorPickObjects", [&] { return BkEditorPickObjects( 0, 0, 0, 0, 0, &nInt, 1, &nInt2 ); } },
 		{ "BkEditorPickObjectsInTiles", [&] { return BkEditorPickObjectsInTiles( 0, 0, 0, 0, 0, &nInt, 1, &nInt2 ); } },
 		{ "BkEditorMoveObjects", [&] { return BkEditorMoveObjects( 0, &nInt, 1, 0.0f, 0.0f, &nInt2 ); } },
@@ -394,6 +396,8 @@ static void TestEntryPointsBeforeAMap( BkEditorSession *pSession )
 		{ "BkEditorSetZoom", [&] { return BkEditorSetZoom( pSession, 0 ); } },
 		{ "BkEditorWorldToScreen", [&] { return BkEditorWorldToScreen( pSession, 0, 0, &fFloat, &fFloat2 ); } },
 		{ "BkEditorObjectAt", [&] { return BkEditorObjectAt( pSession, 0, 0, &nInt ); } },
+		{ "BkEditorObjectAndSolidAt", [&] { return BkEditorObjectAndSolidAt( pSession, 0, 0, &nInt, &nInt2 ); } },
+		{ "BkEditorIsGroundPatch", [&] { return BkEditorIsGroundPatch( pSession, 1, &nInt ); } },
 		{ "BkEditorSetMapType", [&] { return BkEditorSetMapType( pSession, 0 ); } },
 		{ "BkEditorSetAttackingSide", [&] { return BkEditorSetAttackingSide( pSession, 0 ); } },
 		{ "BkEditorSounds", [&] { return BkEditorSounds( pSession, &soundRecord, 1, &nInt ); } },
@@ -901,7 +905,9 @@ static void TestMapsOwnFields( BkEditorSession *pSession, const std::string &szS
 
 // The document is built from this, so it has to be the map as read: every
 // object in file order, objects before scenario objects, with the map's own
-// owner - not the engine's, which is 0 for anything but a building.
+// owner - not the engine's, which is 0 for anything but a building. One field
+// is not the file's: a record the file holds under link ID 0 reads back with
+// the ID the open lent it (2026-12-02), the next of them in file order.
 static void TestObjectsReadBack( BkEditorSession *pSession )
 {
 	BkEditorMapSummary summary;
@@ -920,11 +926,13 @@ static void TestObjectsReadBack( BkEditorSession *pSession )
 	std::vector<BkEditorObjectRecord> records( nCount > 0 ? nCount : 1 );
 	if ( !Check( BkEditorObjects( pSession, &records[0], nCount, &nCount ) == BK_EDITOR_OK, "the list fits" ) )
 		return;
+	int nNextLent = NMapOverlay::NextLinkID( map ) + NMapOverlay::LENT_LINK_ID_GAP;
 	for ( int i = 0; i < nCount; ++i )
 	{
 		const bool bScenario = i >= int( map.objects.size() );
 		const SMapObjectInfo &rObject = bScenario ? map.scenarioObjects[i - map.objects.size()] : map.objects[i];
-		if ( !Check( records[i].link_id == rObject.link.nLinkID &&
+		const int nExpectedLinkID = rObject.link.nLinkID != 0 ? rObject.link.nLinkID : nNextLent++;
+		if ( !Check( records[i].link_id == nExpectedLinkID &&
 		             strcmp( records[i].name, rObject.szName.c_str() ) == 0 &&
 		             records[i].x == rObject.vPos.x && records[i].y == rObject.vPos.y &&
 		             records[i].dir == rObject.nDir && records[i].player == rObject.nPlayer &&
@@ -1762,6 +1770,126 @@ static void TestObjectUnderTheCursor( BkEditorSession *pSession, int nScreenWidt
 	BkEditorFrame( pSession );
 	Check( BkEditorObjectAt( pSession, 0.0f, 0.0f, &nNothing ) != BK_EDITOR_FAILED, "a point over nothing is an answer, not a failure" );
 	Check( BkEditorObjectAt( pSession, 0.0f, 0.0f, 0 ) == BK_EDITOR_BAD_ARGUMENT, "and nowhere to put the answer is a bad argument" );
+}
+
+// A click on the ground (2026-12-03). A 2003 map's sand and snow patches have
+// link IDs while the map is open (TestLentLinkIDs), so the first answer under
+// a point of bare ground is the patch lying there; BkEditorObjectAndSolidAt's
+// second answer passes the patches over, which is what the Select tool's plain
+// click takes. A patch is known here by name: both stats files of the snow
+// family (Data/Objects/TerraObjects/.../Snow) hold an empty passability, so no
+// W_Snow record may ever be the solid answer; and only a terra object (game
+// type 10) can be passed over, so wherever the two answers differ the first
+// one is a terra object.
+static void TestGroundPatchesArePassedOver( BkEditorSession *pSession, int nScreenWidth, int nScreenHeight )
+{
+	if ( !Check( BkEditorOpenMap( pSession, SHIPPED_MAP, 0 ) == BK_EDITOR_OK, BkEditorLastMessage( pSession ) ) )
+		return;
+	int nCatalogue = 0;
+	BkEditorCatalogue( pSession, 0, 0, &nCatalogue );
+	std::vector<BkEditorCatalogueEntry> catalogue( nCatalogue > 0 ? nCatalogue : 1 );
+	int nRead = 0;
+	BkEditorCatalogue( pSession, &( catalogue[0] ), nCatalogue, &nRead );
+	int nCount = 0;
+	BkEditorObjects( pSession, 0, 0, &nCount );
+	std::vector<BkEditorObjectRecord> records( nCount > 0 ? nCount : 1 );
+	if ( !Check( BkEditorObjects( pSession, &records[0], nCount, &nCount ) == BK_EDITOR_OK, "the records are read" ) )
+		return;
+	const auto RecordOf = [&]( int nLinkID ) -> const BkEditorObjectRecord *
+	{
+		for ( int i = 0; i < nCount; ++i )
+			if ( records[i].link_id == nLinkID )
+				return &records[i];
+		return 0;
+	};
+	const auto IsTerra = [&]( const BkEditorObjectRecord &rRecord )
+	{
+		for ( int i = 0; i < nRead; ++i )
+			if ( strcmp( catalogue[i].name, rRecord.name ) == 0 )
+				return catalogue[i].game_type == 10;
+		return false;
+	};
+	const auto IsSnow = []( const BkEditorObjectRecord &rRecord ) { return strncmp( rRecord.name, "W_Snow", 6 ) == 0; };
+	// Twenty snow patches and twenty records of any other kind, each looked at
+	// in the middle of the screen and a rise above it (PICK_RISE's note).
+	int nSnowTried = 0, nOtherTried = 0;
+	int nPicks = 0, nSnowFirst = 0, nSameAnswer = 0, nPassedOver = 0;
+	bool bAgree = true, bKnown = true, bOnlyTerraPassed = true, bSnowNeverSolid = true, bNothingIsNothing = true, bQueryAgrees = true;
+	for ( int i = 0; i < nCount; ++i )
+	{
+		const bool bSnow = IsSnow( records[i] );
+		if ( records[i].known == 0 || ( bSnow ? nSnowTried : nOtherTried ) >= 20 )
+			continue;
+		++( bSnow ? nSnowTried : nOtherTried );
+		CVec3 vAnchor;
+		AI2Vis( &vAnchor, records[i].x, records[i].y, 0.0f );
+		BkEditorSetCamera( pSession, vAnchor.x, vAnchor.y );
+		BkEditorFrame( pSession );
+		for ( int nRise = 0; nRise < 2; ++nRise )
+		{
+			const float sx = nScreenWidth / 2.0f, sy = nScreenHeight / 2.0f - nRise * PICK_RISE;
+			int nFirst = -2, nSolid = -2, nAlone = -2;
+			const BkEditorStatus both = BkEditorObjectAndSolidAt( pSession, sx, sy, &nFirst, &nSolid );
+			const BkEditorStatus alone = BkEditorObjectAt( pSession, sx, sy, &nAlone );
+			bAgree = bAgree && both == alone && nFirst == nAlone;
+			if ( both != BK_EDITOR_OK )
+			{
+				bNothingIsNothing = bNothingIsNothing && nFirst == -1 && nSolid == -1;
+				continue;
+			}
+			++nPicks;
+			const BkEditorObjectRecord *pFirst = RecordOf( nFirst );
+			const BkEditorObjectRecord *pSolid = nSolid == -1 ? 0 : RecordOf( nSolid );
+			bKnown = bKnown && pFirst != 0 && ( nSolid == -1 || pSolid != 0 );
+			if ( pFirst == 0 )
+				continue;
+			if ( nSolid == nFirst )
+				++nSameAnswer;
+			else
+			{
+				++nPassedOver;
+				bOnlyTerraPassed = bOnlyTerraPassed && IsTerra( *pFirst );
+			}
+			if ( IsSnow( *pFirst ) )
+				++nSnowFirst;
+			if ( pSolid != 0 && IsSnow( *pSolid ) )
+				bSnowNeverSolid = false;
+			// The rubber bands' question agrees with the pick: the first
+			// answer is a patch exactly where the solid one passed it over,
+			// and the solid answer never is one.
+			int nFirstGround = -1, nSolidGround = 0;
+			bQueryAgrees = bQueryAgrees && BkEditorIsGroundPatch( pSession, nFirst, &nFirstGround ) == BK_EDITOR_OK &&
+			               ( nFirstGround == 1 ) == ( nSolid != nFirst );
+			if ( nSolid != -1 )
+				bQueryAgrees = bQueryAgrees && BkEditorIsGroundPatch( pSession, nSolid, &nSolidGround ) == BK_EDITOR_OK && nSolidGround == 0;
+		}
+	}
+	printf( "editor-bridge: ground patches: %d snow and %d other records looked at, %d picks, a snow patch first in %d, passed over in %d, one answer in %d\n",
+	        nSnowTried, nOtherTried, nPicks, nSnowFirst, nPassedOver, nSameAnswer );
+	Check( nSnowTried > 0 && nOtherTried > 0, "the map holds snow patches and other objects" );
+	Check( bAgree, "the first answer is BkEditorObjectAt's, at every point" );
+	Check( bNothingIsNothing, "a point over nothing answers -1 twice" );
+	Check( bKnown, "both answers name records of the map" );
+	Check( nSnowFirst > 0, "a snow patch is the first answer somewhere" );
+	Check( bSnowNeverSolid, "and never the solid one" );
+	Check( bOnlyTerraPassed, "only a terra object is passed over" );
+	Check( nSameAnswer > 0, "an object that stands is both answers" );
+	Check( bQueryAgrees, "BkEditorIsGroundPatch says patch exactly of the answers passed over" );
+	// Every snow record is a patch to the question, a rubber band's members too.
+	bool bSnowIsGround = true;
+	for ( int i = 0; i < nCount; ++i )
+	{
+		int nGround = -1;
+		if ( IsSnow( records[i] ) && records[i].known != 0 )
+			bSnowIsGround = bSnowIsGround && BkEditorIsGroundPatch( pSession, records[i].link_id, &nGround ) == BK_EDITOR_OK && nGround == 1;
+	}
+	Check( bSnowIsGround, "every snow record is a ground patch" );
+	int nGroundOut = 5;
+	Check( BkEditorIsGroundPatch( pSession, 0x7fffffff, &nGroundOut ) == BK_EDITOR_REFUSED && nGroundOut == 0, "a link ID the map does not hold is refused" );
+	Check( BkEditorIsGroundPatch( pSession, 1, 0 ) == BK_EDITOR_BAD_ARGUMENT, "and nowhere to put the answer is a bad argument" );
+	int nInt = 0;
+	Check( BkEditorObjectAndSolidAt( pSession, 0.0f, 0.0f, 0, &nInt ) == BK_EDITOR_BAD_ARGUMENT &&
+	       BkEditorObjectAndSolidAt( pSession, 0.0f, 0.0f, &nInt, 0 ) == BK_EDITOR_BAD_ARGUMENT, "nowhere to put an answer is a bad argument" );
 }
 
 // A captured frame's pixels, BGRA, top row first (SaveFrame checked the
@@ -5956,64 +6084,105 @@ static void TestBrokenMapKeepsTheOpenOne( BkEditorSession *pSession, const std::
 	remove( szSaved.c_str() );
 }
 
-// arnheim carries 361 terrain objects under link ID 0, "no link ID". The
-// engine holds and draws every one of them, but a link ID is the only name the
-// ABI has, so an edit of a shared one cannot say which object it means: it is
-// refused, and the map saves as it was read. An object with an ID of its own
-// still deletes and comes back.
-static void TestSharedLinkIDIsReadOnly( BkEditorSession *pSession, const std::string &szScratch )
+// arnheim carries 361 terrain objects under link ID 0, "no link ID". A link ID
+// is the only name the ABI has, so until 2026-12-02 none of them could be
+// edited. The open now lends each an ID of its own: every one is in the engine
+// under it, one of them moves, deletes and comes back, and the save writes the
+// moved one where it now lies and all of them under 0 again.
+static void TestLentLinkIDs( BkEditorSession *pSession, const std::string &szScratch )
 {
-	CMapInfo map;
+	CMapInfo file;
 	std::string szError;
-	if ( !Check( NMapFile::Read( BRIDGE_MAP, &map, &szError ), szError.c_str() ) )
+	if ( !Check( NMapFile::Read( BRIDGE_MAP, &file, &szError ), szError.c_str() ) )
 		return;
-	std::map<int, int> counts;
-	const std::vector<SMapObjectInfo> *lists[2] = { &map.objects, &map.scenarioObjects };
+	// The k-th record under 0, in the lists' own order, is lent the k-th ID.
+	const int nFirstLent = NMapOverlay::NextLinkID( file ) + NMapOverlay::LENT_LINK_ID_GAP;
+	std::vector< std::pair<int, size_t> > zeros;				// list, index
+	const std::vector<SMapObjectInfo> *lists[2] = { &file.objects, &file.scenarioObjects };
 	for ( int nList = 0; nList < 2; ++nList )
 		for ( size_t i = 0; i < lists[nList]->size(); ++i )
-			++counts[( *lists[nList] )[i].link.nLinkID];
-	int nShared = -1;
-	for ( std::map<int, int>::const_iterator it = counts.begin(); it != counts.end() && nShared < 0; ++it )
-		if ( it->second > 1 )
-			nShared = it->first;
-	if ( !Check( nShared >= 0, "arnheim has objects that share a link ID" ) )
+			if ( ( *lists[nList] )[i].link.nLinkID == 0 )
+				zeros.push_back( std::make_pair( nList, i ) );
+	printf( "editor-bridge: %d objects of arnheim carry link ID 0; lent %d to %d\n", int( zeros.size() ), nFirstLent, nFirstLent + int( zeros.size() ) - 1 );
+	if ( !Check( zeros.size() >= 2, "arnheim has objects under link ID 0" ) )
 		return;
-	printf( "editor-bridge: %d objects of arnheim share link ID %d\n", counts[nShared], nShared );
 	if ( !Check( BkEditorOpenMap( pSession, BRIDGE_MAP, 0 ) == BK_EDITOR_OK, BkEditorLastMessage( pSession ) ) )
 		return;
-	BkEditorObjectState before;
-	Check( BkEditorEngineObjectState( pSession, nShared, &before ) == BK_EDITOR_OK, "the engine holds an object under the shared ID" );
-	Check( BkEditorDeleteObject( pSession, nShared ) == BK_EDITOR_REFUSED, "deleting a shared link ID is refused" );
-	Check( strstr( BkEditorLastMessage( pSession ), "share link ID" ) != 0, "and says why" );
-	Check( BkEditorMoveObject( pSession, nShared, before.x + 32, before.y ) == BK_EDITOR_REFUSED, "and so is moving it" );
-	Check( BkEditorPlaceObject( pSession, nShared, before.x, before.y, 0, 0 ) == BK_EDITOR_REFUSED, "and placing it" );
-	BkEditorObjectState after;
-	Check( BkEditorEngineObjectState( pSession, nShared, &after ) == BK_EDITOR_OK && after.x == before.x && after.y == before.y,
-	       "the engine object has not moved" );
-	Check( BkEditorRestoreObject( pSession, nShared ) == BK_EDITOR_REFUSED, "and there is nothing to restore" );
-
-	// An object with a link ID of its own is unaffected.
-	int nOwn = -1;
-	for ( size_t i = 0; i < map.objects.size() && nOwn < 0; ++i )
+	int nCount = 0;
+	BkEditorObjects( pSession, 0, 0, &nCount );
+	std::vector<BkEditorObjectRecord> records( nCount > 0 ? nCount : 1 );
+	int nRead = 0;
+	BkEditorObjects( pSession, &( records[0] ), nCount, &nRead );
+	int nZeroRecords = 0, nLentRecords = 0, nLentInEngine = 0, nLentKnown = 0;
+	for ( int i = 0; i < nRead; ++i )
 	{
-		const int nCandidate = map.objects[i].link.nLinkID;
+		const BkEditorObjectRecord &rRecord = records[size_t( i )];
+		if ( rRecord.link_id == 0 )
+			++nZeroRecords;
+		if ( rRecord.link_id < nFirstLent || rRecord.link_id >= nFirstLent + int( zeros.size() ) )
+			continue;
+		++nLentRecords;
+		if ( !rRecord.known )
+			continue;
+		++nLentKnown;
 		BkEditorObjectState state;
-		if ( counts[nCandidate] == 1 && BkEditorEngineObjectState( pSession, nCandidate, &state ) == BK_EDITOR_OK &&
-		     BkEditorDeleteObject( pSession, nCandidate ) == BK_EDITOR_OK )
-			nOwn = nCandidate;
+		if ( BkEditorEngineObjectState( pSession, rRecord.link_id, &state ) == BK_EDITOR_OK )
+			++nLentInEngine;
 	}
-	if ( Check( nOwn >= 0, "an object with its own link ID deletes" ) )
-		Check( BkEditorRestoreObject( pSession, nOwn ) == BK_EDITOR_OK, BkEditorLastMessage( pSession ) );
+	Check( nZeroRecords == 0, NStr::Format( "no record of the open map is under link ID 0 (%d are)", nZeroRecords ) );
+	Check( nLentRecords == int( zeros.size() ), NStr::Format( "every one has an ID of its own (%d of %d)", nLentRecords, int( zeros.size() ) ) );
+	Check( nLentKnown > 0 && nLentInEngine == nLentKnown, NStr::Format( "and the engine holds each under it (%d of %d)", nLentInEngine, nLentKnown ) );
 	Check( BkEditorWorldMatchesMap( pSession ) == BK_EDITOR_OK, BkEditorLastMessage( pSession ) );
 
-	const std::string szSaved = szScratch + "\\shared-link-saved.bzm";
+	// One of them moves, deletes and comes back.
+	size_t nMoved = zeros.size();
+	BkEditorObjectState before, after;
+	for ( size_t k = 0; k < zeros.size() && nMoved == zeros.size(); ++k )
+	{
+		const CVec3 &rPos = ( *lists[zeros[k].first] )[zeros[k].second].vPos;
+		if ( BkEditorEngineObjectState( pSession, nFirstLent + int( k ), &before ) == BK_EDITOR_OK &&
+		     BkEditorMoveObject( pSession, nFirstLent + int( k ), rPos.x + 32.0f, rPos.y ) == BK_EDITOR_OK )
+			nMoved = k;
+	}
+	if ( !Check( nMoved < zeros.size(), ( std::string( "an object that was under link ID 0 moves: " ) + BkEditorLastMessage( pSession ) ).c_str() ) )
+		return;
+	const int nMovedID = nFirstLent + int( nMoved );
+	const CVec3 vFilePos = ( *lists[zeros[nMoved].first] )[zeros[nMoved].second].vPos;
+	Check( BkEditorEngineObjectState( pSession, nMovedID, &after ) == BK_EDITOR_OK &&
+	       fabs( after.x - before.x - 32.0f ) <= 1.0f && fabs( after.y - before.y ) <= 1.0f,
+	       NStr::Format( "and the engine object went with it (%.1f %.1f to %.1f %.1f)", before.x, before.y, after.x, after.y ) );
+	Check( BkEditorDeleteObject( pSession, nMovedID ) == BK_EDITOR_OK, ( std::string( "it deletes: " ) + BkEditorLastMessage( pSession ) ).c_str() );
+	Check( BkEditorRestoreObject( pSession, nMovedID ) == BK_EDITOR_OK, ( std::string( "and comes back: " ) + BkEditorLastMessage( pSession ) ).c_str() );
+	Check( BkEditorWorldMatchesMap( pSession ) == BK_EDITOR_OK, BkEditorLastMessage( pSession ) );
+
+	// The save: the moved record at its new place, and every lent ID 0 again.
+	CMapInfo expected = file;
+	std::vector<SMapObjectInfo> *expectedLists[2] = { &expected.objects, &expected.scenarioObjects };
+	( *expectedLists[zeros[nMoved].first] )[zeros[nMoved].second].vPos.x += 32.0f;
+	const std::string szSaved = szScratch + "\\lent-link-saved.bzm";
 	CMapInfo saved;
 	std::string szWhere;
 	if ( Check( BkEditorSaveMap( pSession, szSaved.c_str() ) == BK_EDITOR_OK, BkEditorLastMessage( pSession ) ) &&
 	     Check( NMapFile::Read( szSaved.c_str(), &saved, &szError ), szError.c_str() ) )
-		Check( NMapFile::AreEquivalent( map, saved, &szWhere ), ( "refused edits of a shared link ID leave the map as read: " + szWhere ).c_str() );
+		Check( NMapFile::AreEquivalent( expected, saved, &szWhere ), ( "the save holds the move and no lent ID: " + szWhere ).c_str() );
 	remove( szSaved.c_str() );
+	// A new object is numbered as if nothing had been lent.
+	int nAdded = -1;
+	if ( Check( BkEditorAddObject( pSession, file.objects[0].szName.c_str(), vFilePos.x, vFilePos.y, 0, 0, &nAdded ) == BK_EDITOR_OK,
+	            ( std::string( "an object is added beside them: " ) + BkEditorLastMessage( pSession ) ).c_str() ) )
+	{
+		Check( nAdded == NMapOverlay::NextLinkID( file ), NStr::Format( "with the map's own next link ID (%d, the map's is %d)", nAdded, NMapOverlay::NextLinkID( file ) ) );
+		Check( BkEditorDeleteObject( pSession, nAdded ) == BK_EDITOR_OK, BkEditorLastMessage( pSession ) );
+	}
+	// The session keeps its names after the save.
+	Check( BkEditorMoveObject( pSession, nMovedID, vFilePos.x, vFilePos.y ) == BK_EDITOR_OK, ( std::string( "and it moves back after the save: " ) + BkEditorLastMessage( pSession ) ).c_str() );
 }
+
+// A link ID above 0 that two records share is another matter, and not shown
+// here: no ID is lent, an edit is refused (RefuseSharedLinkID), and the engine
+// itself asserts on the second of them in a debug build ("Repeated link"), so
+// a test cannot open such a map. TestM2SharedBridgeLinksKeptAsRead holds the
+// rule for the one place shipped maps can meet it, a bridge's spans.
 
 // Every kind of object the palette offers can be asked for, and each answer is
 // a status, never a crash. Johannes placed a sound from the palette and the
@@ -12145,6 +12314,7 @@ int main( int argc, char **argv )
 			// screen back at the size it was.
 			{ "the screen size after the resize test", [&] { ReadScreenSize( "after the resize test" ); } },
 			{ "TestObjectUnderTheCursor", [&] { TestObjectUnderTheCursor( pSession, nScreenWidth, nScreenHeight, szScratch ); } },
+			{ "TestGroundPatchesArePassedOver", [&] { TestGroundPatchesArePassedOver( pSession, nScreenWidth, nScreenHeight ); } },
 			{ "TestPlacedObjectDrawsAndPicks", [&] { TestPlacedObjectDrawsAndPicks( pSession, nScreenWidth, nScreenHeight, szScratch ); } },
 			{ "TestM3PlacementGhost", [&] { TestM3PlacementGhost( pSession, nScreenWidth, nScreenHeight, szScratch ); } },
 			{ "TestSeasonPicksTheVisuals", [&] { TestSeasonPicksTheVisuals( pSession, nScreenWidth, nScreenHeight, szScratch ); } },
@@ -12154,7 +12324,7 @@ int main( int argc, char **argv )
 			{ "TestObjectPictures", [&] { TestObjectPictures( pSession, szScratch ); } },
 			{ "TestSquadDeletesAndRestores", [&] { TestSquadDeletesAndRestores( pSession, nScreenWidth, nScreenHeight, szScratch ); } },
 			{ "TestDeleteIsRefusedWhileReferred", [&] { TestDeleteIsRefusedWhileReferred( pSession, szScratch ); } },
-			{ "TestSharedLinkIDIsReadOnly", [&] { TestSharedLinkIDIsReadOnly( pSession, szScratch ); } },
+			{ "TestLentLinkIDs", [&] { TestLentLinkIDs( pSession, szScratch ); } },
 			{ "TestBrokenMapKeepsTheOpenOne", [&] { TestBrokenMapKeepsTheOpenOne( pSession, szScratch ); } },
 			{ "TestMissingStatsDoNotStopTheOpen", [&] { TestMissingStatsDoNotStopTheOpen( pSession ); } },
 			{ "TestUnknownObjectDoesNotStopTheOpen", [&] { TestUnknownObjectDoesNotStopTheOpen( pSession, szScratch ); } },
