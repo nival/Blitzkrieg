@@ -84,7 +84,10 @@ to half a cell off the model's walls, so a fence that ends at a house is hidden 
 should hold the object only: ground a model carries at its foot shows as a sand patch on other ground and in its own
 shadow, and moves the foot line (the houses of pages 3 to 15 are exported without it since 2026-11-30, the intact
 models of 142 more pages from 16 to 194 since 2026-12-03: the sand-coloured fill that closed the 2003 picture's
-outline at the wall foot; ruins and their rubble keep theirs). The ground pictures, `1.xml`, the icon and the name stay what the folder
+outline at the wall foot; ruins and their rubble keep theirs). The mud roofs of pages 3 to 17 are worn since
+2026-12-03: at render time a pass bends the roofs' free edges and multiplies slow tone differences, stains and faint
+cracks into the faces that look up, in the amounts measured on each page's 2003 picture (its rims wander by about a
+pixel where the models' were straight); views, lights and shadows come from the same bent roof. The ground pictures, `1.xml`, the icon and the name stay what the folder
 held; a kit view wins over the mesh render and over a hand model. There are no kit views of a winter: the winter pictures and shadows
 stay the ones `side` made (composed again on the folder's canvas, which a kit view may widen). So a winter map shows the mesh's
 renders under every sun: lit for the light in `_r<j>_l<j>`, for the 2003 light everywhere else, with the mesh's shadows, which fall the
