@@ -2383,3 +2383,36 @@ choose to select the patches or not?"
   `commands.zig` changed after the first ten of them). **Not run again:** `test-map-files` (the map file code is as
   it passed on 2026-12-02). **Not run:** the bridge test's other steps, the other camera-turn tiers, the Resource
   Editor's tiers, macOS and Linux.
+
+## The market stalls are models (2026-12-03)
+
+The maintainer on tutorial 5 with Remastered on, at a turned camera step: "And the tents have some lying textures". The
+market stalls (`Objects/SimpleObjects/africa/summer/a_counter_NN/MM`, on the map as `A_Counter01_01` and so on) stood as
+tables on stilts with the cloth's stripes smeared along their tops.
+
+- **Cause.** A stall is a prop of `shape-ids.json`: `bk-views side` fits blocks to its outline and projects the 2003
+  picture onto them. A stall is cloth on a frame, so the stripes of the canopy and of the hanging cloths land on a block's
+  level top and are stretched along it; the cloths' own shape, the table and the jars are gone. Nothing in `side` can
+  turn such a picture. The turns' packs are fully opaque: the "see-through" stalls beside the solid ones are the pale
+  yellow `a_counter_01/01`.
+- **Models.** Six stalls stand on tutorial 5 (`a_counter_01/01`, `02`, `05`, `a_counter_05/01`, `02`, `03`). Each is
+  built by program outside the repo (`D:/bk-v2/stalls`, `README.md` there): posts and poles, a sagging canvas, hanging
+  cloths, a plank table on trestles, a rack, turned jars and bowls, all from one table of numbers per stall read off its
+  2003 picture. The stripes are colours of the cloth's own faces, in the picture's colours; no pixel of the picture is
+  laid on a model. Outline against the 2003 picture at step 0 (IoU): 0.87, 0.77, 0.85, 0.79, 0.72, 0.72.
+- **Views.** `tools/zig/fixtures/bk-views/kit-objects/SimpleObjects/africa/summer/a_counter_NN/MM/`, the same files as a
+  rock's, and the six paths in `kit-objects/index.json`.
+- **Step.** A stall keeps its place in `shape-ids.json` and its `side` run; `addFull3d` lays its kit views over the turns
+  as it does a building's (`bk-views kit <kit-dir> <variant-dir> <turned-dir> <out-dir>`, round trip with `--kit=`), and
+  the mod takes that folder, so the projected turns reach the Game nowhere and the model is the picture at step 0 too.
+  `kit-objects` depends on it; the loop after the regions lays the rocks alone.
+- **Game.** At step 0 under a turned sun a prop showed its 2003 picture relit (the pack `1_l<l>` of its own folder); a
+  prop that has `<folder>_r0_l<l>` (only a kit model has) now shows that (`CMOObject::ApplyCameraTurn`, `LitModelPath`),
+  so a stall is one object at every step under every sun.
+- **Seen** (installed Game, tutorial 5, scratch profile, a scratch mods root that is the installed one with the six
+  stalls' packs laid by the built `bk-views kit`): the row of stalls at the four steps before and after,
+  `zig-out/local-test/tents/before-after-sun0.png`; under a turned sun step 0 still showed the relit 2003 picture, which
+  is what the Game change is for. **Not built, not run:** the `build.zig` change (`zig ast-check` only), the
+  `MOObject.cpp` change, the round trips, every tier.
+- **Not done.** The family's other twelve stalls (`a_counter_01/03`, `04`, `a_counter_02/01` to `05`, `a_counter_03/01`,
+  `05`, `a_counter_04/01`, `05`, `a_counter_05/04`) keep their projected turns: none stands on tutorial 5.
