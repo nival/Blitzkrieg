@@ -46,5 +46,41 @@
 },
 {
 "path": "TerraObjects/Africa/Summer/A_Mount/08"
+},
+{
+"path": "TerraObjects/Common/Summer/Coast/01"
+},
+{
+"path": "TerraObjects/Common/Summer/Coast/02"
+},
+{
+"path": "TerraObjects/Common/Summer/Coast/03"
+},
+{
+"path": "TerraObjects/Common/Summer/Coast/10"
+},
+{
+"path": "TerraObjects/Common/Summer/Coast/11"
+},
+{
+"path": "TerraObjects/Common/Summer/Coast/12"
+},
+{
+"path": "TerraObjects/Common/Summer/Coast/14"
+},
+{
+"path": "TerraObjects/Common/Summer/Coast/18"
+},
+{
+"path": "TerraObjects/Common/Summer/Coast/19"
+},
+{
+"path": "TerraObjects/Common/Summer/Coast/25"
+},
+{
+"path": "TerraObjects/Common/Summer/Coast/27"
+},
+{
+"path": "TerraObjects/Common/Summer/Coast/28"
 }
 ]
