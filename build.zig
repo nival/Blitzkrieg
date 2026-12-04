@@ -3597,7 +3597,7 @@ pub fn build(b: *std.Build) void {
     if (target.result.abi == .msvc) {
         addMsvcLibraryPaths(b, sun_game_module, toolchain);
     }
-    const sun_game_tests = b.addTest(.{ .root_module = sun_game_module, .filters = &.{ "a quarter turn takes the ring onto itself", "the sun stays in the world", "a turned shadow reaches" } });
+    const sun_game_tests = b.addTest(.{ .root_module = sun_game_module, .filters = &.{ "a quarter turn takes the ring onto itself", "the sun stays in the world", "a turned shadow reaches", "a bush's shadow under a turned light" } });
     const sun_game_run = b.addRunArtifact(sun_game_tests);
     sun_game_run.setCwd(b.path("."));
     sun_game_run.setEnvironmentVariable("BK_VIEWS_GAME", rootPath(b, b.fmt("{s}/{s}", .{ stage_root, stage_game_name })));
@@ -3703,6 +3703,28 @@ pub fn build(b: *std.Build) void {
     const bridge_game_step = b.step("camera-turn-bridge-game-reads-it", "Order an engineering truck onto a damaged bridge clicked where each camera step draws it on the real Game with Remastered on, and on it with Remastered off, and hold the bridge's HP to rise back to whole");
     bridge_game_step.dependOn(&bridge_game_tests.step);
     if (test_mode == .run) bridge_game_step.dependOn(&bridge_game_run.step);
+
+    // A building the player's own tank shells over bushes shows its ruin, and
+    // one shelled from beyond sight does not (review 2026-12-04,
+    // tools/zig/hit_shown_game_reads_it.zig). Desktop and GPU, so not part of
+    // `test`.
+    const hit_game_module = b.createModule(.{
+        .root_source_file = b.path("tools/zig/hit_shown_game_reads_it.zig"),
+        .target = target,
+        .optimize = .ReleaseSafe,
+    });
+    if (target.result.abi == .msvc) {
+        addMsvcLibraryPaths(b, hit_game_module, toolchain);
+    }
+    const hit_game_tests = b.addTest(.{ .root_module = hit_game_module, .filters = &.{"a hit the player's own unit lands on a building"} });
+    const hit_game_run = b.addRunArtifact(hit_game_tests);
+    hit_game_run.setCwd(b.path("."));
+    hit_game_run.setEnvironmentVariable("BK_VIEWS_GAME", rootPath(b, b.fmt("{s}/{s}", .{ stage_root, stage_game_name })));
+    hit_game_run.has_side_effects = true;
+    hit_game_run.step.dependOn(install_game_step);
+    const hit_game_step = b.step("hit-shown-game-reads-it", "Order a tank of the player's on the real Game to shell a shed over two bushes that dim its sight and measure that the shed's picture changes once it is destroyed; a tank that shells it from further off than it sees leaves the picture as it was");
+    hit_game_step.dependOn(&hit_game_tests.step);
+    if (test_mode == .run) hit_game_step.dependOn(&hit_game_run.step);
 
     // The camera step in saves, replays and the multiplayer start (M006 S05,
     // tools/zig/camera_turn_state_game_reads_it.zig). Desktop and GPU, so not
@@ -5324,6 +5346,26 @@ pub fn build(b: *std.Build) void {
             } else if (test_mode == .run) shard_step.dependOn(&run.step);
         }
     }
+    // Finishing the second tutorial after the first, back in the tutorial list each time (review
+    // 2026-12-04, tools/zig/tutorial_return_game_reads_it.zig): English, no mod, so it waits for the
+    // Game alone. Desktop and GPU, so not part of `test`.
+    const tutorial_return_module = b.createModule(.{
+        .root_source_file = b.path("tools/zig/tutorial_return_game_reads_it.zig"),
+        .target = target,
+        .optimize = .debug,
+    });
+    if (target.result.abi == .msvc) {
+        addMsvcLibraryPaths(b, tutorial_return_module, toolchain);
+    }
+    const tutorial_return_tests = b.addTest(.{ .root_module = tutorial_return_module, .filters = &.{ "finishing a second tutorial", "the schedule clicks" } });
+    const tutorial_return_run = b.addRunArtifact(tutorial_return_tests);
+    tutorial_return_run.setCwd(b.path("."));
+    tutorial_return_run.setEnvironmentVariable("BK_LIST_LINES_GAME", rootPath(b, b.fmt("{s}/{s}", .{ stage_root, stage_game_name })));
+    tutorial_return_run.has_side_effects = true;
+    tutorial_return_run.step.dependOn(install_game_step);
+    const tutorial_return_step = b.step("tutorial-return-game-reads-it", "Play tutorial 1 and then tutorial 2 from the tutorial list on the real Game, each won by its own script and ended with Finish Mission, and hold that the Game exits 0 and that the list's frame after the second tutorial shows its six entries as its first frame did");
+    tutorial_return_step.dependOn(&tutorial_return_tests.step);
+    if (test_mode == .run) tutorial_return_step.dependOn(&tutorial_return_run.step);
     // M004 S02 on the real Game: BK_TEXT_ENGINE=ttf draws the menu and a briefing in en, de and hi
     // through bk_text, measured like the l10n tier (tools/zig/text_engine_game_reads_it.zig), and a
     // save written on the bitmap path loads under ttf. The test compiles on every target; it runs where

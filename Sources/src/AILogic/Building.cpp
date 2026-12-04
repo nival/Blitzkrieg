@@ -1144,6 +1144,9 @@ void CBuilding::TakeDamage( const float fDamage, const bool bFromExplosion, cons
 
 		if ( bFromExplosion )
 		{
+			// A hit the player's own unit lands from where it sees is shown,
+			// whatever stands between the two (CSuspendedUpdates::ShowHit).
+			theSuspendedUpdates.ShowHit( this, GetCenter(), pShotUnit );
 			fHP = Max( fHP - fDamage, 0.0f );
 			if ( theCheats.GetFirstShoot( theDipl.GetNParty( nPlayerOfShoot ) ) == 1 )
 				fHP = 0.0f;

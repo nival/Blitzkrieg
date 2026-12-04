@@ -41,6 +41,11 @@
 //!   ground its picture hid at step 0 inside its shadow's hull must show dark
 //!   (the fill, Scene/SpriteVisObj.cpp), and the shadow must be as dark as the
 //!   2003 one.
+//! - A third map (review 2026-12-04) holds the four summer bushes. A bush's
+//!   picture hides most of its 2003 shadow, so its shadow under a turned light
+//!   is cast from its picture: it must reach the foot, be as dark as the 2003
+//!   one, and lie for the most part outside the hull of its 2003 shadow turned
+//!   with the ground (the 2003 sliver turned and filled lies all inside it).
 //!
 //! The Game runs from zig-out/local-test/camera-turn/sun with every user path
 //! redirected (camera_turn_game_reads_it.runGame); frames, logs and scores.txt
@@ -283,6 +288,100 @@ test "a turned shadow reaches its object's foot: no lit ground between them, as 
         std.debug.print("{s}a turned shadow leaves lit ground between it and its object, or is not as dark as in 2003; the frames are in {s}\n", .{ report.items, root });
         return error.DrawnWrong;
     }
+}
+
+/// The bushes of the summer set (review 2026-12-04: "This bush shadow does not
+/// seem to be right. It seems all bushes have this problem"). A bush's 2003
+/// shadow sprite is the sliver its picture leaves in sight beside it; laid
+/// turned with its fill it was a slab with straight sides from the foot. Under
+/// a turned light the shadow is cast from the bush's own picture
+/// (Scene/SpriteVisObj.cpp, `VisitRoundCast`), so it has the bush's size.
+const bush_placed = [_]Placed{
+    .{ .name = "_Bush01", .player = -1, .ring = gap_ring, .eighth = 1, .reach = .{ -110, -110, 110, 90 }, .cast = true },
+    .{ .name = "_Bush02", .player = -1, .ring = gap_ring, .eighth = 3, .reach = .{ -110, -110, 110, 90 }, .cast = true },
+    .{ .name = "_Bush03", .player = -1, .ring = gap_ring, .eighth = 5, .reach = .{ -110, -110, 110, 90 }, .cast = true },
+    .{ .name = "_Bush04", .player = -1, .ring = gap_ring, .eighth = 7, .reach = .{ -110, -110, 110, 90 }, .cast = true },
+};
+/// At most this share of a bush's shadow at a turned step may lie inside the
+/// hull of its step-0 shadow and its zero cross, turned with the ground. The
+/// 2003 sliver laid turned with its fill is that hull's inside and nothing
+/// else (1.0 but for the edges); the shadow the picture casts is as wide as
+/// the bush.
+const max_bush_in_hull = 0.7;
+/// A bush is stems at its foot: the ray from the zero cross may cross this
+/// much lit ground between their shadows before it meets the shadow.
+const max_bush_foot_gap = 8;
+/// A shadow of fewer pixels is twigs, most of them edge pixels, which the
+/// sheared picture's sampling leaves half dark: its darkness is not held.
+const min_dense_shadow = 500;
+
+test "a bush's shadow under a turned light is cast from its picture: as wide as the bush, at its foot, as dark as in 2003" {
+    const io = testing.io;
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+
+    const game = (try game_views.envValue(allocator, "BK_VIEWS_GAME")) orelse {
+        std.debug.print("BK_VIEWS_GAME is not set: run zig build camera-turn-sun-game-reads-it\n", .{});
+        return error.MissingGame;
+    };
+    const cwd = std.Io.Dir.cwd();
+    const bush_scratch = scratch ++ "-bush";
+    const root = try std.fs.path.join(allocator, &.{ try std.process.currentPathAlloc(io, allocator), bush_scratch });
+    cwd.deleteTree(io, bush_scratch) catch {};
+    const data = try std.fs.path.join(allocator, &.{ root, "mods", turn.mod_name, "data" });
+    try cwd.createDirPath(io, data);
+    try writeMod(io, allocator, data, "bush.xml", &bush_placed);
+
+    const objects = try turn.runGameWith(io, allocator, game, root, "objects", "bush.xml", look, "ON", objects_only, 4, true);
+    const shadowed = try turn.runGameWith(io, allocator, game, root, "shadows", "bush.xml", look, "ON", with_shadows, 4, true);
+    const plain = try turn.runGameWith(io, allocator, game, root, "no-shadows", "bush.xml", look, "ON", without_shadows, 4, true);
+
+    var failed = false;
+    var report: std.ArrayList(u8) = .empty;
+    try report.appendSlice(allocator, "step name: lit ground on the ray from the zero cross along the sun to the shadow; darkness (step 0's); shadow pixels inside the step-0 shadow's hull turned / all\n");
+    for (bush_placed) |object| {
+        const from = screenOf(object.ring, object.eighth);
+        const zero_frames = [3][]const u8{ shadowed[0], plain[0], objects[0] };
+        const zero = footGap(zero_frames, from, object.reach);
+        const hull = try shadowHull(allocator, zero_frames, from, object.reach);
+        for (0..4) |k| {
+            const at = screenOf(object.ring, (object.eighth + 2 * @as(u32, @intCast(k))) % 8);
+            const frames = [3][]const u8{ shadowed[k], plain[k], objects[k] };
+            const gap = footGap(frames, at, object.reach);
+            const inside = inTurnedHull(frames, at, object.reach, hull, from, k);
+            try report.print(allocator, "{d} {s}: {d}; {d:.3} ({d:.3}); {d} / {d}\n", .{ k, object.name, gap.foot, gap.darkness, zero.darkness, inside, gap.pixels });
+            if (k == 0) continue;
+            // Every bush must show its shadow at every turned step: none of
+            // them hides it behind itself, as a house may.
+            if (gap.pixels < min_shadow_pixels) failed = true;
+            if (@as(f64, @floatFromInt(inside)) > max_bush_in_hull * @as(f64, @floatFromInt(gap.pixels))) failed = true;
+            if (gap.foot > max_bush_foot_gap) failed = true;
+            if (gap.pixels >= min_dense_shadow and @abs(gap.darkness - zero.darkness) > max_darkness_change) failed = true;
+        }
+    }
+    try cwd.writeFile(io, .{ .sub_path = try std.fs.path.join(allocator, &.{ root, "scores.txt" }), .data = report.items });
+    if (failed) {
+        std.debug.print("{s}a bush's shadow under a turned light is not the one its picture casts; the frames are in {s}\n", .{ report.items, root });
+        return error.DrawnWrong;
+    }
+}
+
+/// How many pixels of an object's shadow at step k (`frames`, the object at
+/// `at`) lie inside `hull`, the hull of its step-0 shadow and zero cross
+/// (the object at `from` there), turned with the ground by k quarter turns.
+fn inTurnedHull(frames: [3][]const u8, at: [2]i32, reach: [4]i32, hull: []const [2]i64, from: [2]i32, k: usize) usize {
+    var inside: usize = 0;
+    var y = at[1] + reach[1];
+    while (y <= at[1] + reach[3]) : (y += 1) {
+        var x = at[0] + reach[0];
+        while (x <= at[0] + reach[2]) : (x += 1) {
+            if (!isShadow(frames, x, y)) continue;
+            const back = turn.unturn(.{ @floatFromInt(x - at[0]), @floatFromInt(y - at[1]) }, k);
+            if (inHull(hull, .{ from[0] + @as(i32, @intFromFloat(@round(back[0]))), from[1] + @as(i32, @intFromFloat(@round(back[1]))) })) inside += 1;
+        }
+    }
+    return inside;
 }
 
 /// A pixel of an object's picture in a shot of objects only, or next to one

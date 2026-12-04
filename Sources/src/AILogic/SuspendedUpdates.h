@@ -38,6 +38,12 @@ class CSuspendedUpdates
 
 	int nMyParty;
 
+	// The static objects a unit of the player's party has just hit from within
+	// its own sight radius (ShowHit), by unique id. It lives from the hit to the
+	// next gathering of the hit points' changes (CUpdater::UpdateRPGParams, the
+	// same frame), so no save holds it.
+	std::unordered_set<int> shownHits;
+
 	void DeleteObjectInfo( IUpdatableObj *pObj );
 	void DeleteUpdate( IUpdatableObj *pObj, const EActionNotify &eAction );
 	void CommonInit();
@@ -54,6 +60,10 @@ public:
 	void TileBecameVisible( const SVector &tile, const int nParty );
 
 	bool CheckToSuspend( const EActionNotify &eAction, IUpdatableObj *pObj, const SSuspendedUpdate &update );
+
+	// pShotUnit's shell has hit the static object pObj, which stands at vCenter.
+	void ShowHit( IUpdatableObj *pObj, const CVec2 &vCenter, class CAIUnit *pShotUnit );
+	void ForgetShownHits() { shownHits.clear(); }
 
 	bool DoesExistSuspendedUpdate( IUpdatableObj *pObj, const EActionNotify &eAction );
 

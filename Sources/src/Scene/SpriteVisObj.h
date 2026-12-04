@@ -18,12 +18,17 @@ class CSpriteVisObj : public CTObjVisObj< CTRefCount<ISpriteVisObj> >
 	bool bComplexSprite;
 	int nViewTurn;												// the camera step its facing is drawn for (not saved)
 	SComplexSpriteInfo fillInfo;					// a turned shadow's part its object hid at step 0 (not saved)
-	IGFXTexture *pFillTexture;						// the texture and frame fillInfo was made for (compared only)
+	IGFXTexture *pFillTexture;						// the texture and frame fillInfo and castInfo were made for (compared only)
 	int nFillFrame;
+	bool bRoundCast;											// its object is round about its upright (SetRoundCast; not saved)
+	SComplexSpriteInfo castInfo;					// a round object's picture, drawn as the shadow it casts (not saved)
+	CPtr<IGFXTexture> pCastTexture;				// that picture's pack
 	virtual void RepositionIcons();
 	void RepositionIconsLocal( DWORD placement );
 	void RetrieveSpriteInfo();
+	void RetrieveShadowFill();
 	void VisitShadowFill( ISceneVisitor *pVisitor, const int nType );
+	bool VisitRoundCast( ISceneVisitor *pVisitor, const int nType );
 	virtual ~CSpriteVisObj() {  }
 public:
 	CSpriteVisObj();
@@ -80,5 +85,6 @@ public:
 		info.vCastBase = info2.vCastBase = vBase;
 		info.vCastAlong = info2.vCastAlong = vAlong;
 	}
+	virtual void STDCALL SetRoundCast( const bool bRound ) { bRoundCast = bRound; }
 };
 #endif // __SPRITEVISOBJ_H__

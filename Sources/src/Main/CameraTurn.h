@@ -155,6 +155,16 @@ namespace NCameraTurn
 		}
 		return false;
 	}
+	// Whether an object's folder is flora's (`objects\flora\...`): a tree or a
+	// bush, which is round about its upright, so its picture is what the sun
+	// sees of it as well.
+	inline bool IsFlora( const std::string &szPath )
+	{
+		std::string szFolder = szPath;
+		std::transform( szFolder.begin(), szFolder.end(), szFolder.begin(), ::tolower );
+		std::replace( szFolder.begin(), szFolder.end(), '/', '\\' );
+		return szFolder.find( "\\flora\\" ) != std::string::npos;
+	}
 	// The folder of the side a prop of four sides shows at turn k: its family's
 	// variant k further on.
 	inline std::string FourSidedPath( const std::string &szPath, const int nTurn )

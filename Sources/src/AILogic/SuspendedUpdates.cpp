@@ -6,6 +6,7 @@
 #include "LinkObject.h"
 #include "Updater.h"
 #include "Graveyard.h"
+#include "AIUnit.h"
 
 #include "../StreamIO/StreamIOTypes.h"
 #include "../StreamIO/Globals.h"
@@ -53,6 +54,25 @@ void CSuspendedUpdates::Clear()
 	diplomacyUpdates.clear();
 	recalledUpdates.clear();
 	visibleTiles.clear();
+	shownHits.clear();
+}
+// The 2003 game holds back what happens to a static object the player's party
+// does not see (CheckToSuspend) until one of its tiles comes into sight, and a
+// bush or a tree between a unit and a building dims the unit's sight of it.
+// So a tank that shelled a shed over a row of bushes destroyed it unseen: the
+// shed stood whole on the screen, the client still offered the attack, and
+// the AI did nothing with an order on a dead object (review 2026-12-04,
+// tutorial 1: "the tank does not react anymore", "the graphics did not
+// update"). A hit by a unit of the player's party from within that unit's own
+// sight radius is seen: the object's change of hit points is shown at once.
+// Fire from further off than the unit sees (artillery into the fog) stays
+// unseen, as in 2003.
+void CSuspendedUpdates::ShowHit( IUpdatableObj *pObj, const CVec2 &vCenter, CAIUnit *pShotUnit )
+{
+	if ( pShotUnit == 0 || !pShotUnit->IsValid() || !pShotUnit->IsAlive() || pShotUnit->GetParty() != nMyParty )
+		return;
+	if ( fabs2( pShotUnit->GetCenter() - vCenter ) <= sqr( pShotUnit->GetSightRadius() ) )
+		shownHits.insert( pObj->GetUniqueId() );
 }
 void CSuspendedUpdates::TileBecameVisible( const SVector &tile, const int nParty )
 {
@@ -143,7 +163,8 @@ bool CSuspendedUpdates::CheckToSuspend( const EActionNotify &eAction, IUpdatable
 				return false;
 			}
 		}
-		else if ( pObj->IsVisibleByPlayer() || !pObj->IsFree() )
+		else if ( pObj->IsVisibleByPlayer() || !pObj->IsFree() ||
+		          ( eAction == ACTION_NOTIFY_RPG_CHANGED && shownHits.find( pObj->GetUniqueId() ) != shownHits.end() ) )
 		{
 			DeleteUpdate( pObj, eAction );
 			return false;

@@ -41,14 +41,14 @@ const l10n_measure = @import("l10n_measure.zig");
 const testing = std.testing;
 
 const scratch = "zig-out/local-test/list-lines";
-const width = 1024;
-const height = 768;
+pub const width = 1024;
+pub const height = 768;
 
 /// MISSION_BASE_VALUE + 175 and + 151 (Sources/src/GameTT/iMission.h).
-const tutorial_list_command = "269353135";
+pub const tutorial_list_command = "269353135";
 const custom_mission_command = "269353111";
 
-const List = struct {
+pub const List = struct {
     name: []const u8,
     /// The BK_AUTO_UI frame whose shot holds the list.
     shot: []const u8,
@@ -59,7 +59,7 @@ const List = struct {
     over: ?[2]usize = null,
 };
 
-const lists = [_]List{
+pub const lists = [_]List{
     .{ .name = "tutorials", .shot = "300", .x1 = 315, .x2 = 692, .entries = 6, .over = .{ 694, 700 } },
     .{ .name = "custom-missions", .shot = "640", .x1 = 315, .x2 = 549, .entries = 3 },
 };
@@ -67,9 +67,9 @@ const lists = [_]List{
 const schedule = "60:cmd=" ++ tutorial_list_command ++ ",300:shot,320:cancel,400:cmd=" ++ custom_mission_command ++ ",640:shot,680:exit";
 
 /// The first row's element top, the rows' pitch and the element's height.
-const first_row = 202;
-const row_pitch = 47;
-const row_height = 43;
+pub const first_row = 202;
+pub const row_pitch = 47;
+pub const row_height = 43;
 /// The pixel row of the rule under the column headers, whose text is above it.
 const header_rule = 191;
 const ink_threshold = 150;
@@ -92,7 +92,7 @@ const languages = [_]Language{
     .{ .code = "id", .mod = "lang-id" },
 };
 
-fn envValue(allocator: std.mem.Allocator, key: []const u8) !?[:0]const u8 {
+pub fn envValue(allocator: std.mem.Allocator, key: []const u8) !?[:0]const u8 {
     var map = try testing.environ.createMap(allocator);
     const value = map.get(key) orelse return null;
     return try allocator.dupeSentinel(u8, value, 0);
@@ -128,14 +128,14 @@ fn isRuleRow(frame: []const u8, list: List, y: usize) bool {
     return isRule(count, list);
 }
 
-const Entry = struct { lines: usize = 0, top: usize = 0, bottom: usize = 0, ink: usize = 0 };
+pub const Entry = struct { lines: usize = 0, top: usize = 0, bottom: usize = 0, ink: usize = 0 };
 
 /// One list's capture measured: each entry's lines and ink, the ink more than spill rows outside
 /// the boxes (`outside`) and within them (`spilled`), the ink over the scrollbar's border and the
 /// selection frame's inside (between its top and bottom rules) around the first entry.
-const Measured = struct { entries: [8]Entry, shown: usize, outside: usize, spilled: usize, over: usize, frame_top: ?usize, frame_bottom: ?usize };
+pub const Measured = struct { entries: [8]Entry, shown: usize, outside: usize, spilled: usize, over: usize, frame_top: ?usize, frame_bottom: ?usize };
 
-fn measureList(frame: []const u8, list: List) Measured {
+pub fn measureList(frame: []const u8, list: List) Measured {
     var result: Measured = .{ .entries = @splat(.{}), .shown = 0, .outside = 0, .spilled = 0, .over = 0, .frame_top = null, .frame_bottom = null };
     if (list.over) |columns| for (header_rule + 1..first_row + row_pitch * list.entries) |y| for (columns[0]..columns[1]) |x| {
         const p = frame[(y * width + x) * 4 ..][0..3];
@@ -304,6 +304,12 @@ fn say(allocator: std.mem.Allocator, report: *std.ArrayList(u8), comptime format
 
 /// Runs the Game in the scratch folder; it must exit 0 without a leak or a missing glyph.
 fn play(io: std.Io, allocator: std.mem.Allocator, game: []const u8, user: []const u8, mods: []const u8, folder: []const u8, name: []const u8, auto_ui: []const u8) ![]u8 {
+    return playFor(io, allocator, game, user, mods, folder, name, auto_ui, 300);
+}
+
+/// play with the caller's limit in seconds: a schedule that plays missions takes longer than one that opens lists
+/// (tools/zig/tutorial_return_game_reads_it.zig).
+pub fn playFor(io: std.Io, allocator: std.mem.Allocator, game: []const u8, user: []const u8, mods: []const u8, folder: []const u8, name: []const u8, auto_ui: []const u8, seconds: i64) ![]u8 {
     const log_path = try std.fmt.allocPrint(allocator, "{s}/{s}.log", .{ folder, name });
     var environ = try testing.environ.createMap(allocator);
     try environ.put("HOME", user);
@@ -320,7 +326,7 @@ fn play(io: std.Io, allocator: std.mem.Allocator, game: []const u8, user: []cons
         .argv = &.{ game, "-windowed", "-mode=1024x768" },
         .cwd = .{ .path = user },
         .environ_map = &environ,
-        .timeout = .{ .duration = .{ .raw = .fromSeconds(300), .clock = .awake } },
+        .timeout = .{ .duration = .{ .raw = .fromSeconds(seconds), .clock = .awake } },
     });
     const log = try std.mem.concat(allocator, u8, &.{ result.stdout, result.stderr });
     try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = log_path, .data = log });
@@ -334,7 +340,7 @@ fn play(io: std.Io, allocator: std.mem.Allocator, game: []const u8, user: []cons
 }
 
 /// The frame as an uncompressed 32-bit TGA, top row first.
-fn writeTga(io: std.Io, allocator: std.mem.Allocator, path: []const u8, rgba: []const u8) !void {
+pub fn writeTga(io: std.Io, allocator: std.mem.Allocator, path: []const u8, rgba: []const u8) !void {
     const out = try allocator.alloc(u8, 18 + rgba.len);
     @memset(out[0..18], 0);
     out[2] = 2;
