@@ -2437,3 +2437,51 @@ striped, partly checkered dome.
 - **Not done.** The winter picture (`1w`) keeps its projected turns, as kit views hold no winter state. The model is
   the picture at step 0 too and is plainer than the 2003 painting. The family's other debris (01 rubble, 04 broken
   frames, 07 to 09 logs) and the haystack `rick` keep their projected turns.
+
+## A bush casts its own shadow (2026-12-04)
+
+The maintainer on 2026-12-04, tutorial 1, with a screenshot of a bush and a dark slab with straight sides running from
+its foot: "This bush shadow does not seem to be right. It seems all bushes have this problem."
+
+- **Cause.** A bush's 2003 shadow sprite is the sliver its picture leaves in sight beside it (`_Bush03`: 1,094 pixels
+  shown, 2,069 hidden by the picture inside the hull of the shadow and the zero cross). Under a turned light the sprite
+  is laid turned with the ground and the fill of round 4 closes the hull where the picture stood: for a tree that is
+  the trunk's gap, for a bush it is most of the shadow, a convex slab. `_Bush01` and `_Bush04` have no five by five
+  opaque texels in their shadow atlas, so they got no fill and showed the bare sliver turned.
+- **Rule.** Counted on the 2003 pictures of all 65 flora objects with a shadow (a Python copy of the Game's rule, so a
+  ratio next to 1 may fall the other way in the Game): the picture hides at least as much as
+  the sprite shows for every bush (ratios 1.00 to 4.81), the firs whose boughs reach the ground (`_FurLittle` and the
+  winter firs but `FurDouble`, 1.12 to 2.67), the stump and winter's `DryTree2`; for every other tree it hides less
+  (0.95 for the winter birch, 0.93 for spring's fir, 0.78 and less for the rest, 0.18 for the lime).
+- **Fix (`ISpriteVisObj::SetRoundCast`, `NShadowFill`'s `bCast`, `CSpriteVisObj::VisitRoundCast`).** `CMOObject` marks
+  the shadow sprite of flora (`NCameraTurn::IsFlora`, the folder under `objects\flora\`) as a round object's. Where
+  such a shadow is laid turned (light index other than 0) and its picture hides at least as much as it shows, the
+  scene draws neither the sprite nor its fill but the object's 2003 picture (the shadow pack's name without its last
+  `s`, its own squares and atlas) as the shadow it casts, as a fence segment's is (`SBasicSpriteInfo::bCast`). A bush
+  has no ground line, so the cast has none (`vCastAlong` null): the draw visitor reads the picture on the upright
+  plane through the zero cross that faces the camera (the ground direction the screen shows level) and lays it on the
+  plane that faces the sun (square to the throw), length for length, height along the throw. That is right for a
+  body round about its upright, whose outline the sun sees as the camera does. Nothing is saved: the mark is set
+  with the screen turn on every `ApplyCameraTurn`.
+- **Not changed:** light index 0 keeps the 2003 sliver beside the bush, which is right there. Trees whose picture
+  hides less than their shadow shows keep the 2003 shadow turned and filled. Props, bridges and a building's fallback
+  shadow are not marked round.
+- **Tier.** `camera-turn-sun-game-reads-it` gains "a bush's shadow under a turned light is cast from its picture":
+  road3d with `_Bush01` to `_Bush04` on the odd eighths of the ring of 480. At steps 1 to 3 each shadow must show 100
+  pixels or more, at most 0.7 of them inside the hull of the step-0 shadow and the zero cross turned with the ground
+  (the old shadow is that hull's inside), at most 8 pixels of lit ground on the ray from the zero cross before the
+  shadow, and where it shows 500 pixels or more a darkness within 0.05 of step 0's. Measured on win-home (Windows x64,
+  debug install), the same test run on a Game built with the mark off in brackets:
+
+| bush | inside the turned hull, steps 1 to 3 | shadow pixels | lit ground on the ray |
+|---|---|---|---|
+| `_Bush01` | 0.33, 0.26, 0.22 (0.84, 1.00, 0.87) | 236, 278, 327 (92, 95, 89) | 7, 2, 6 (3, 3, 5) |
+| `_Bush02` | 0.34, 0.65, 0.36 (0.77, 0.90, 0.88) | 340, 1087, 1604 (412, 991, 850) | 4, 0, 0 (0, 0, 0) |
+| `_Bush03` | 0.28, 0.47, 0.53 (0.89, 0.94, 0.94) | 1085, 2199, 3149 (2025, 3384, 3076) | 4, 3, 2 (7, 7, 10) |
+| `_Bush04` | 0.10, 0.49, 0.47 (0.91, 0.96, 0.99) | 849, 1243, 1269 (43, 177, 161) | 7, 7, 5 (27, 61, 51) |
+
+  Darkness of the dense shadows 0.507 to 0.538 against 0.502 to 0.507 at step 0; `_Bush01`'s twigs 0.558 to 0.572 (most
+  of their pixels are edges of the sheared picture), not held. The tier's other tests pass unchanged.
+- **Seen** (installed Game, tutorial 1 at world 2673, 3643, sun turn 0, steps 2 and 3):
+  `zig-out/local-test/t1-1204/bush-before-after.png`, the slab on the left, the bush's outline on the right.
+- **Not looked at:** the firs and the stump this rule also reaches, in the Game; winter and spring maps; the Map Editor.

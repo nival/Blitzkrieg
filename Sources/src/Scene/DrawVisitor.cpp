@@ -162,12 +162,36 @@ void CDrawVisitor::AddSingleSprite( const SBasicSpriteInfo *pObj, CSpriteVisList
 		// the plane's ground line and so much of the upright; its shadow lies
 		// as far along the ground line and as far along the sun's throw. That
 		// is one linear map of the screen offset, for the whole picture.
-		CVec3 vBase, vAlong, vUp, vThrow;
+		// An object round about its upright (no vCastAlong, a bush) shows the
+		// camera what it shows the sun: its picture is read on the plane that
+		// faces the camera (the ground line the screen shows level) and laid on
+		// the plane that faces the sun (the ground line square to the throw, on
+		// the side the first one lies), length for length.
+		CVec3 vCastAlong = pInfo->vCastAlong, vLaidAlong = pInfo->vCastAlong;
+		CVec3 vBase, vAlong, vLaid, vUp, vThrow;
 		matrix.RotateHVector( &vBase, pInfo->vCastBase );
-		matrix.RotateHVector( &vAlong, pInfo->vCastBase + pInfo->vCastAlong );
+		if ( pInfo->vCastAlong == VNULL3 )
+		{
+			CVec3 vX, vY;
+			matrix.RotateHVector( &vX, pInfo->vCastBase + V3_AXIS_X );
+			matrix.RotateHVector( &vY, pInfo->vCastBase + V3_AXIS_Y );
+			vCastAlong.Set( vY.y - vBase.y, vBase.y - vX.y, 0 );
+			if ( vCastAlong.x * ( vX.x - vBase.x ) + vCastAlong.y * ( vY.x - vBase.x ) < 0 )
+				vCastAlong = -vCastAlong;
+			Normalize( &vCastAlong );
+			vLaidAlong.Set( -vSunThrow.y, vSunThrow.x, 0 );
+			if ( fabs2( vLaidAlong ) < 1e-12f )
+				vLaidAlong = vCastAlong;
+			else if ( vLaidAlong * vCastAlong < 0 )
+				vLaidAlong = -vLaidAlong;
+			Normalize( &vLaidAlong );
+		}
+		matrix.RotateHVector( &vAlong, pInfo->vCastBase + vCastAlong );
+		matrix.RotateHVector( &vLaid, pInfo->vCastBase + vLaidAlong );
 		matrix.RotateHVector( &vUp, pInfo->vCastBase + V3_AXIS_Z );
 		matrix.RotateHVector( &vThrow, pInfo->vCastBase + vSunThrow );
 		const float fAX = vAlong.x - vBase.x, fAY = vAlong.y - vBase.y;
+		const float fLX = vLaid.x - vBase.x, fLY = vLaid.y - vBase.y;
 		const float fUX = vUp.x - vBase.x, fUY = vUp.y - vBase.y;
 		const float fTX = vThrow.x - vBase.x, fTY = vThrow.y - vBase.y;
 		const float fDet = fAX * fUY - fUX * fAY;
@@ -180,11 +204,12 @@ void CDrawVisitor::AddSingleSprite( const SBasicSpriteInfo *pObj, CSpriteVisList
 		else
 		{
 			// offset = a * along + u * up, with a = ( x * fUY - y * fUX ) / det and
-			// u = ( y * fAX - x * fAY ) / det; the shadow is a * along + u * throw.
-			pInfo->fCast[0] = ( fAX * fUY - fTX * fAY ) / fDet;
-			pInfo->fCast[1] = ( fTX * fAX - fAX * fUX ) / fDet;
-			pInfo->fCast[2] = ( fAY * fUY - fTY * fAY ) / fDet;
-			pInfo->fCast[3] = ( fTY * fAX - fAY * fUX ) / fDet;
+			// u = ( y * fAX - x * fAY ) / det; the shadow is a * laid + u * throw
+			// (laid is along itself but for a round object).
+			pInfo->fCast[0] = ( fLX * fUY - fTX * fAY ) / fDet;
+			pInfo->fCast[1] = ( fTX * fAX - fLX * fUX ) / fDet;
+			pInfo->fCast[2] = ( fLY * fUY - fTY * fAY ) / fDet;
+			pInfo->fCast[3] = ( fTY * fAX - fLY * fUX ) / fDet;
 		}
 		pInfo->CastRect( &rcRect );
 	}

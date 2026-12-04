@@ -128,7 +128,10 @@ struct SBasicSpriteInfo
 	// on the upright plane through vCastBase along vCastAlong (world), laid on
 	// the ground where the frame's sun throws it and drawn black. The draw
 	// visitor works out the frame's map of a screen offset from vCastOrigin
-	// (fCast, rows; one frame valid only, as relpos).
+	// (fCast, rows; one frame valid only, as relpos). With no vCastAlong the
+	// object is round about its upright (a bush): its picture is what the sun
+	// sees of it too, so the plane faces the camera as the picture is read and
+	// the sun as the shadow is laid.
 	bool bCast;
 	CVec3 vCastBase, vCastAlong;
 	float fCast[4];
@@ -330,6 +333,12 @@ interface ISpriteVisObj : public IObjVisObj
 	// is laid as the shadow that picture casts, standing on the upright plane
 	// through vBase along vAlong (world).
 	virtual void STDCALL SetGroundCast( const bool bCast, const CVec3 &vBase, const CVec3 &vAlong ) = 0;
+	// A shadow sprite of an object round about its upright (flora): laid turned
+	// with the ground (SetScreenTurn) where the object's picture hid at least
+	// as much of it as the 2003 sprite shows, it is drawn as the shadow that
+	// picture casts on the object's zero cross (SBasicSpriteInfo's bCast with
+	// no ground line), not as the sprite turned and filled.
+	virtual void STDCALL SetRoundCast( const bool bRound ) = 0;
 };
 interface IMeshVisObj : public IObjVisObj
 {

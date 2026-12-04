@@ -10,6 +10,7 @@ CSpriteVisObj::CSpriteVisObj()
 { 
 	bComplexSprite = false;
 	nViewTurn = 0;
+	bRoundCast = false;
 	pFillTexture = 0;
 	nFillFrame = -1;
 	info.color = 0xffffffff;
@@ -80,7 +81,17 @@ namespace NShadowFill
 	{
 		bool bValid;
 		SSpritesPack::SSprite sprite;
-		SFill() : bValid( false ) {  }
+		// Where the picture hides at least as much of the shadow as the 2003
+		// sprite shows (a bush, a fir down to the ground: the sprite is a sliver
+		// beside the picture), the fill is the larger part, and it is a guess:
+		// laid turned, it lay as a slab with straight sides from the foot (review
+		// 2026-12-04: "This bush shadow does not seem to be right"). Such an
+		// object's shadow is the one its picture casts where the object is round
+		// (ISpriteVisObj::SetRoundCast): the picture's own sprite and pack.
+		bool bCast;
+		SSpritesPack::SSprite cast;
+		std::string szPicture;
+		SFill() : bValid( false ), bCast( false ) {  }
 	};
 	// The current frame of an animation: screen rects from the zero cross and their texture rects.
 	static void GetPieces( ISpriteAnimation *pAnim, CPieces *pPieces )
@@ -212,6 +223,37 @@ namespace NShadowFill
 		Hull( points, &hull );
 		if ( hull.size() < 3 )
 			return;
+		// The hull's pixels the picture or the shadow covers: overlapping the
+		// shadow, the fill leaves no seam where the two meet.
+		const int nX0 = Min( picture.nX0, shadow.nX0 ), nY0 = Min( picture.nY0, shadow.nY0 );
+		const int nW = Max( picture.nX0 + picture.nSizeX, shadow.nX0 + shadow.nSizeX ) - nX0;
+		const int nH = Max( picture.nY0 + picture.nSizeY, shadow.nY0 + shadow.nSizeY ) - nY0;
+		std::vector<BYTE> fill( nW * nH, 0 );
+		int nShown = 0, nHidden = 0;
+		for ( int y = 0; y < nH; ++y )
+		{
+			for ( int x = 0; x < nW; ++x )
+			{
+				const CTPoint<int> point( nX0 + x, nY0 + y );
+				const bool bShadow = shadow.IsSet( point.x, point.y );
+				fill[y * nW + x] = ( bShadow || picture.IsSet( point.x, point.y ) ) && IsInside( hull, point );
+				nShown += bShadow;
+				nHidden += fill[y * nW + x] != 0 && !bShadow;
+			}
+		}
+		// The shadow the picture casts, where the fill would be the larger part.
+		if ( nHidden >= nShown )
+		{
+			animVisitor.Clear();
+			pPicture->Visit( &animVisitor );
+			if ( const SSpritesPack::SSprite *pSprite = animVisitor.GetComplexSprite() )
+			{
+				pFill->cast = *pSprite;
+				pFill->szPicture = szPicture;
+				pFill->bCast = true;
+			}
+			animVisitor.Clear();
+		}
 		// The texel every square shows: an opaque one amid opaque ones, as the
 		// turned and the filtered mapping read a texel or two around it.
 		const int nSizeX = pShadowAtlas->GetSizeX(), nSizeY = pShadowAtlas->GetSizeY();
@@ -231,20 +273,6 @@ namespace NShadowFill
 		if ( texel.x < 0 )
 			return;
 		const float fU = ( texel.x + 0.5f ) / nSizeX, fV = ( texel.y + 0.5f ) / nSizeY;
-		// The hull's pixels the picture or the shadow covers: overlapping the
-		// shadow, the fill leaves no seam where the two meet.
-		const int nX0 = Min( picture.nX0, shadow.nX0 ), nY0 = Min( picture.nY0, shadow.nY0 );
-		const int nW = Max( picture.nX0 + picture.nSizeX, shadow.nX0 + shadow.nSizeX ) - nX0;
-		const int nH = Max( picture.nY0 + picture.nSizeY, shadow.nY0 + shadow.nSizeY ) - nY0;
-		std::vector<BYTE> fill( nW * nH, 0 );
-		for ( int y = 0; y < nH; ++y )
-		{
-			for ( int x = 0; x < nW; ++x )
-			{
-				const CTPoint<int> point( nX0 + x, nY0 + y );
-				fill[y * nW + x] = ( picture.IsSet( point.x, point.y ) || shadow.IsSet( point.x, point.y ) ) && IsInside( hull, point );
-			}
-		}
 		// Squares, each the largest from its first pixel not yet covered.
 		std::vector<BYTE> covered( fill.size(), 0 );
 		CTRect<float> rcBound( 1e30f, 1e30f, -1e30f, -1e30f );
@@ -283,7 +311,7 @@ namespace NShadowFill
 		pFill->bValid = true;
 	}
 	// The fill of a shadow sprite's current frame, made once per pack and frame.
-	static const SSpritesPack::SSprite* Get( IGFXTexture *pShadowTexture, ISpriteAnimation *pShadowAnim )
+	static const SFill* Get( IGFXTexture *pShadowTexture, ISpriteAnimation *pShadowAnim )
 	{
 		if ( pShadowTexture == 0 || pShadowAnim == 0 )
 			return 0;
@@ -296,7 +324,7 @@ namespace NShadowFill
 			pos = fills.insert( std::make_pair( szKey, SFill() ) ).first;
 			Make( szShadow, pShadowAnim, &pos->second );
 		}
-		return pos->second.bValid ? &pos->second.sprite : 0;
+		return pos->second.bValid || pos->second.bCast ? &pos->second : 0;
 	}
 }
 bool CSpriteVisObj::Update( const NTimer::STime &time, bool bForced )
@@ -387,16 +415,61 @@ void CSpriteVisObj::SetScale( float sx, float, float )
 }
 void CSpriteVisObj::Visit( ISceneVisitor *pVisitor, int nType )
 {
-	if ( bComplexSprite ) 
+	if ( !VisitRoundCast( pVisitor, nType ) )
 	{
-		if ( info2.pSprite == 0 ) 
-			RetrieveSpriteInfo();
-		pVisitor->VisitSprite( &info2, GetGameType(nType), GetPriority() );
+		if ( bComplexSprite ) 
+		{
+			if ( info2.pSprite == 0 ) 
+				RetrieveSpriteInfo();
+			pVisitor->VisitSprite( &info2, GetGameType(nType), GetPriority() );
+		}
+		else
+			pVisitor->VisitSprite( &info, GetGameType(nType), GetPriority() );
+		VisitShadowFill( pVisitor, nType );
 	}
-	else
-		pVisitor->VisitSprite( &info, GetGameType(nType), GetPriority() );
-	VisitShadowFill( pVisitor, nType );
 	VisitIcons( pVisitor );
+}
+// The fill and the cast of the shadow's pack and frame in view (NShadowFill).
+void CSpriteVisObj::RetrieveShadowFill()
+{
+	if ( pTexture == pFillTexture && pAnim->GetFrameIndex() == nFillFrame )
+		return;
+	pFillTexture = pTexture;
+	nFillFrame = pAnim->GetFrameIndex();
+	const NShadowFill::SFill *pFill = NShadowFill::Get( pTexture, pAnim );
+	fillInfo.pSprite = pFill != 0 && pFill->bValid ? &pFill->sprite : 0;
+	castInfo.pSprite = 0;
+	pCastTexture = 0;
+	if ( pFill != 0 && pFill->bCast )
+	{
+		pCastTexture = GetSingleton<ITextureManager>()->GetTexture( pFill->szPicture.c_str() );
+		if ( pCastTexture != 0 )
+			castInfo.pSprite = &pFill->cast;
+	}
+}
+// The shadow of a round object (SetRoundCast) laid turned with the ground,
+// where its picture hid most of it at step 0 (NShadowFill's bCast): the
+// object's 2003 picture is drawn in its place as the shadow it casts, standing
+// on the object's zero cross (the draw visitor, SBasicSpriteInfo's bCast with
+// no ground line), and neither the 2003 shadow nor its fill. Answers whether
+// it drew that.
+bool CSpriteVisObj::VisitRoundCast( ISceneVisitor *pVisitor, const int nType )
+{
+	const SBasicSpriteInfo &shown = bComplexSprite ? static_cast<const SBasicSpriteInfo&>( info2 ) : static_cast<const SBasicSpriteInfo&>( info );
+	if ( !bRoundCast || shown.nFlatTurn == 0 || shown.bCast || GetGameType( nType ) != SGVOGT_SHADOW )
+		return false;
+	RetrieveShadowFill();
+	if ( castInfo.pSprite == 0 )
+		return false;
+	castInfo.pos = shown.pos;
+	castInfo.color = shown.color;
+	castInfo.specular = shown.specular;
+	castInfo.pTexture = pCastTexture;
+	castInfo.bCast = true;
+	castInfo.vCastBase = shown.pos;
+	castInfo.vCastAlong = VNULL3;
+	pVisitor->VisitSprite( &castInfo, SGVOGT_SHADOW, GetPriority() );
+	return true;
 }
 // A shadow laid turned with the ground (SetScreenTurn) is drawn with the part
 // its object hid at step 0 (NShadowFill), at its place and turned with it.
@@ -405,12 +478,7 @@ void CSpriteVisObj::VisitShadowFill( ISceneVisitor *pVisitor, const int nType )
 	const SBasicSpriteInfo &shown = bComplexSprite ? static_cast<const SBasicSpriteInfo&>( info2 ) : static_cast<const SBasicSpriteInfo&>( info );
 	if ( shown.nFlatTurn == 0 || GetGameType( nType ) != SGVOGT_SHADOW )
 		return;
-	if ( pTexture != pFillTexture || pAnim->GetFrameIndex() != nFillFrame )
-	{
-		pFillTexture = pTexture;
-		nFillFrame = pAnim->GetFrameIndex();
-		fillInfo.pSprite = NShadowFill::Get( pTexture, pAnim );
-	}
+	RetrieveShadowFill();
 	if ( fillInfo.pSprite == 0 )
 		return;
 	fillInfo.pos = shown.pos;

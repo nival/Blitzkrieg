@@ -258,7 +258,14 @@ void CMOObject::ApplyCameraTurn()
 			break;
 		case SGVOGT_OBJECT:
 			if ( ISpriteVisObj *pShadowSprite = dynamic_cast<ISpriteVisObj*>( pShadow.GetPtr() ) )
+			{
 				pShadowSprite->SetScreenTurn( nLight, false );
+				// A tree or a bush is round about its upright. Where its picture
+				// hides most of its 2003 shadow (a bush: the sprite is a sliver
+				// beside it), the shadow laid turned is the one that picture casts
+				// (ISpriteVisObj::SetRoundCast), not the sliver turned and filled.
+				pShadowSprite->SetRoundCast( NCameraTurn::IsFlora( pDesc->szPath ) );
+			}
 			if ( NCameraTurn::IsFourSided( pDesc->szPath ) )
 			{
 				// A prop the 2003 data shows from four sides as variants `01` to
