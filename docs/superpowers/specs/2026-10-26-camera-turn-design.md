@@ -2485,3 +2485,31 @@ its foot: "This bush shadow does not seem to be right. It seems all bushes have 
 - **Seen** (installed Game, tutorial 1 at world 2673, 3643, sun turn 0, steps 2 and 3):
   `zig-out/local-test/t1-1204/bush-before-after.png`, the slab on the left, the bush's outline on the right.
 - **Not looked at:** the firs and the stump this rule also reaches, in the Game; winter and spring maps; the Map Editor.
+
+## The coast cliffs stand (2026-12-04)
+
+The maintainer on 2026-12-04, tutorial 2, with three screenshots of river cliffs at turned camera steps: "The cliffs are
+not correct."
+
+- **Cause.** The cliffs are the terra objects `Objects/TerraObjects/Common/Summer/Coast/01` to `28`, 2003 pictures laid
+  flat and turned with the ground: a cliff's painted face was smeared along the ground or lay on the land side.
+- **Models.** As the rocks ("The rocks stand" above): TRELLIS.2 from each cliff's one 2003 picture on a ground disc, its
+  own texture, by program, outside the repo. Two things a cliff needs that a rock does not: land raised behind the crest
+  (the mean colour of the 2003 grass, as a number, thinning out at twice the cliff's height), and the cliff's reflection.
+  The half-clear streaks under a 2003 picture are its reflection and are cut from the entry; where half or more of the
+  2003 foot stands in water the views carry the model's own reflection, mirrored under the ground, on the water before
+  the face only.
+- **Views.** Kit objects under `tools/zig/fixtures/bk-views/kit-objects/TerraObjects/Common/Summer/Coast/`: 01, 02, 03,
+  10, 11, 12, 27, 28 (sand cliffs), 14, 18, 19, 25 (grassy banks) and the low banks 05, 15, 16, 23, 24. No engine change:
+  the Game stands them as it does the rocks (`CMOObject::bStands`), and `zig build kit-objects` packs and checks them.
+- **Left flat, with the reason.** 04 and 06: TRELLIS.2 built no solid of them in two draws (1 to 3.5 units above the
+  disc). 07: its model is a straight dark wall 30 units high whose face and reflection lay on the land side at tutorial
+  2's places; seen in the Game and taken out again, the flat 2003 bank is the better picture there. 13: 108 units
+  high, its land would cover what stands behind it. 08, 09, 17, 20, 21, 22, 26: not in tutorial 2, not drawn.
+- **Seen** (installed Game, Windows x64, tutorial 2, sun turn 0, four camera steps): the bridge at camera 1550, 1960
+  and the eastern bend at 4300, 3300 with the twelve; 900, 1440, 5050, 2500, 4650, 3450 and 4650, 1850 with the low
+  banks. The maintainer on the twelve: "Looks good, so we only need to deal with the remaining eight."
+- **Known weak points, not changed:** cliff 18 is near black at steps 2 and 3 (its texture was saved with TRELLIS.2's
+  alpha, which the renderer multiplies into the colour; 28's cap and 11 carry the same to a lesser degree). The raised
+  land is a smooth green lobe behind a crest and a dome from behind. 24's low end lies in pieces.
+- **Not looked at:** the low banks at other sun turns; winter and spring maps; the Map Editor; macOS and Linux.
