@@ -453,9 +453,19 @@ const IGDBObject* CObjectsDB::GetGameStats( const char *pszName, EGameStatsType 
 {
 	std::string szName = pszName;
 	NStr::ToLower( szName );
-	CGameStatsMap::iterator pos = gamestats.find( szName );
-	if ( pos != gamestats.end() )
-		return pos->second;
+	// BASIC stats are not kept (below): each call reads them anew, and the
+	// caller owns and frees them (a list's rows, GameTT/CustomList.cpp). So a
+	// BASIC call never takes what the map holds under the name: that is the
+	// database's own mission, chapter or campaign. Handed out, the tutorial
+	// list freed the stats of a tutorial played before, and the next fill of
+	// the list, the next start of that tutorial or the exit read freed memory
+	// (review 2026-12-04: finishing the second tutorial after the first crashed).
+	if ( type != IObjectsDB::BASIC )
+	{
+		CGameStatsMap::iterator pos = gamestats.find( szName );
+		if ( pos != gamestats.end() )
+			return pos->second;
+	}
 	SBasicGameStats *pStats = 0;
 	switch ( type ) 
 	{
