@@ -357,6 +357,7 @@ void CUpdater::UpdateRPGParams( SAINotifyRPGStats **pUnitRPGBuffer, int *pnLen )
 		}
 
 		ClearAllUpdates( ACTION_NOTIFY_RPG_CHANGED );
+		theSuspendedUpdates.ForgetShownHits();
 	}
 }
 void CUpdater::UpdateHits( SAINotifyHitInfo **pHits, int *pnLen )
