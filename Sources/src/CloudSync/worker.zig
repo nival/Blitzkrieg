@@ -581,7 +581,7 @@ pub const Worker = struct {
                     box.entry_id,
                     box.restore_mode,
                 ) catch |err| {
-                    self.publishFailure(err, eng.lastErrorText());
+                    self.publishOperationFailure(eng, err);
                     return;
                 };
                 self.gpa.free(nonce);
@@ -589,7 +589,7 @@ pub const Worker = struct {
             },
             .list_backups => {
                 const list = backup.listBackups(self.gpa, eng.client, box.ctx.remote, box.ctx.profile) catch |err| {
-                    self.publishFailure(err, eng.lastErrorText());
+                    self.publishOperationFailure(eng, err);
                     return;
                 };
                 self.mutex.lockUncancelable(self.io);
@@ -907,6 +907,38 @@ pub const Worker = struct {
             return;
         }
         self.publishFailure(err, eng.lastErrorText());
+    }
+
+    /// A failure of a plain rc operation the worker ran on the engine's
+    /// client itself, outside any run: the backup listing, a restore's
+    /// download. The engine's stored text belongs to the last run or probe,
+    /// not to this call — published as it was, a listing refused for
+    /// expired credentials carried an earlier sync's words or the bare
+    /// `RcFailed`. So the failure is classified from the client's own reply
+    /// and published the way a failed probe is: the outcome first, rclone's
+    /// (redacted) words after it. The backup browser picks its status line
+    /// from that first word, as the menu does. An error that is not rclone's
+    /// — no memory, a stage that could not be written — is published under
+    /// its own name, as before.
+    fn publishOperationFailure(self: *Worker, eng: *engine.Engine, err: anyerror) void {
+        const rc_err: rc.RcError = switch (err) {
+            error.Transport, error.Unauthorized, error.RcFailed, error.BadJson, error.Timeout => |e| e,
+            else => {
+                self.publishFailureText(@errorName(err));
+                return;
+            },
+        };
+        const outcome = eng.recordOperationFailure(rc_err);
+        const text = std.fmt.allocPrint(self.gpa, "{s}: {s}", .{
+            @tagName(outcome),
+            eng.lastErrorText(),
+        }) catch null;
+        if (text) |owned| {
+            defer self.gpa.free(owned);
+            self.publishFailureText(owned);
+        } else {
+            self.publishFailureText(@tagName(outcome));
+        }
     }
 
     /// The interactive `config/create` machine as a job: drive the flow,

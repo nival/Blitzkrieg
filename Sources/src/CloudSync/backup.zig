@@ -134,6 +134,10 @@ pub const ListError = rc.RcError || Allocator.Error;
 
 /// Every snapshot for `profile`, all hosts, newest first. A backup root that
 /// does not exist yet lists as empty — no machine has ever snapshotted.
+/// Every other refusal goes back to the caller as `RcFailed`, the reason
+/// still in `client.lastFailure()`: expired credentials, a refused
+/// permission and an unreachable remote all arrive as that same error, and
+/// answered with an empty list they told the player there were no backups.
 pub fn listBackups(
     gpa: Allocator,
     client: *rc.Client,
@@ -160,7 +164,10 @@ pub fn listBackups(
     defer entries.deinit(gpa);
 
     var reply = client.call("operations/list", .{ .object = object }) catch |err| switch (err) {
-        error.RcFailed => return .{ .arena = arena, .entries = &.{} },
+        error.RcFailed => {
+            if (backupRootMissing(client)) return .{ .arena = arena, .entries = &.{} };
+            return error.RcFailed;
+        },
         else => |e| return e,
     };
     defer reply.deinit();
@@ -215,6 +222,16 @@ pub fn listBackups(
     return .{ .arena = arena, .entries = try alloc.dupe(BackupEntry, entries.items) };
 }
 
+/// Whether the listing just refused was refused because the backup root is
+/// not there: rclone's `directory not found` (captured, v1.75.0: `error in
+/// ListJSON: directory not found`), read through the engine's classifier so
+/// the causes keep their order — a reply that names a refused login as well
+/// is that refusal, not a missing folder.
+fn backupRootMissing(client: *const rc.Client) bool {
+    const failure = client.lastFailure() orelse return false;
+    return engine.classify(failure, "") == .remote_missing;
+}
+
 fn newestFirstEntry(_: void, a: BackupEntry, b: BackupEntry) bool {
     if (a.timestamp != b.timestamp) return a.timestamp > b.timestamp;
     return std.mem.order(u8, a.id, b.id) == .gt;
@@ -223,7 +240,9 @@ fn newestFirstEntry(_: void, a: BackupEntry, b: BackupEntry) bool {
 /// Delete the oldest snapshots beyond `keep_per_host` — per host, never
 /// globally: a machine idle for months must not lose its history because
 /// another machine is busy. The newest entry of every host survives whatever
-/// the retention setting says. Returns how many were removed.
+/// the retention setting says. Returns how many were removed. A listing that
+/// fails is returned before anything is counted or deleted: retention acts
+/// on a whole listing or not at all.
 pub fn pruneBackups(
     gpa: Allocator,
     client: *rc.Client,

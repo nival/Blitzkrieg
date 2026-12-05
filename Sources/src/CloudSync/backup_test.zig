@@ -304,6 +304,31 @@ test "backups list newest-first across hosts and prune per host" {
     var none = try backup.listBackups(gpa, &client, "bkremote", "nobody");
     defer none.deinit();
     try std.testing.expectEqual(@as(usize, 0), none.entries.len);
+
+    // Only the missing root does. A listing rclone refuses for any other
+    // reason — here a remote it has never heard of — is the caller's to
+    // see: taken for an empty list, expired credentials or an unreachable
+    // service told the player there were no backups.
+    try std.testing.expectError(error.RcFailed, backup.listBackups(gpa, &client, "nosuchremote", "hero"));
+    try std.testing.expect(std.mem.indexOf(
+        u8,
+        client.lastFailure().?.message,
+        "didn't find section in config file",
+    ) != null);
+
+    // And retention acts on a whole listing or on none: the failed one is
+    // an error, never a count of zero taken from an empty list, and every
+    // snapshot is still where it was.
+    try std.testing.expectError(error.RcFailed, backup.pruneBackups(gpa, &client, "nosuchremote", "hero", 1));
+    for ([_][]const u8{
+        "config-backups/hero/HostA/20260821T100000Z-cccccccc.cfg",
+        "config-backups/hero/HostB/20260601T100000Z-dddddddd.cfg",
+        "config-backups/hero/HostA/notes.cfg",
+    }) |kept| {
+        const at = try path.join(gpa, &.{ cloud, kept });
+        defer gpa.free(at);
+        _ = try std.Io.Dir.cwd().statFile(io, at, .{});
+    }
 }
 
 // -- The staged restore --------------------------------------------------------

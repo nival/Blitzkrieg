@@ -1269,6 +1269,29 @@ pub const Engine = struct {
         return self.last_outcome;
     }
 
+    /// Classify and store the failure of a plain rc operation that was run
+    /// on this engine's client outside any run or probe — the backup
+    /// listing, a restore's download — and return its outcome. Such a call
+    /// never passes through the run machinery, so without this the stored
+    /// text and outcome are still the previous run's: a listing refused for
+    /// expired credentials reported whatever the last sync had said, or
+    /// nothing. Like the connection test's, a plain operation's cause is in
+    /// the rc reply itself; there is no log to read.
+    pub fn recordOperationFailure(self: *Engine, err: rc.RcError) Outcome {
+        self.clearRunNote();
+        switch (err) {
+            error.RcFailed => {
+                const failure = self.client.lastFailure();
+                self.recordError(if (failure) |f| f.message else @errorName(err), null);
+            },
+            else => {
+                self.recordError(@errorName(err), null);
+                self.last_outcome = classifyTransport(err);
+            },
+        }
+        return self.last_outcome;
+    }
+
     /// Classify a failure and store its user-facing text. Everything stored
     /// here is redacted — the error text as much as the log tail, because
     /// rclone repeats the filesystem name (connection-string secrets
