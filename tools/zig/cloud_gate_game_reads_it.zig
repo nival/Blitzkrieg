@@ -3,7 +3,8 @@
 //! that reads or writes them starts: the menu's entries behind which a game
 //! starts or loads are greyed out and their messages dropped, and a save
 //! named on the command line waits at the main menu. Both go on when the run
-//! settles, or at once when the player takes the indicator's skip.
+//! settles. The indicator's skip asks the run to stop, and both go on when it
+//! has stopped, not at the click: until then rclone may still be writing.
 //!
 //! Everything runs against a local-filesystem remote in the scratch folder,
 //! never a real cloud: the credentials name rclone's `local` backend with the
@@ -25,9 +26,11 @@
 //!   pull. Load game is held; once the run has settled the same message opens
 //!   the load menu, and the save loads through the load dialog.
 //! - line-skip: `-held.sav` again, behind a pull that would take minutes. The
-//!   indicator is clicked, and the load starts with the skip.
+//!   indicator is clicked, and the load starts once the cancelled run has
+//!   settled.
 //! - menu-skip: the same pull. Load game is held, the indicator is clicked,
-//!   and the save loads through the load dialog.
+//!   the entries come back once the cancelled run has settled, and the save
+//!   loads through the load dialog.
 //!
 //! The trace lines are the measurement: the Game's own `CICLoad::Exec` lines
 //! say when a load starts and that it ended, the cloud sync's lines when the
@@ -69,6 +72,8 @@ const menu_gives_back = "cloud sync: the menu gives back its profile entries";
 const new_game_held = "cloud sync: menu entry 10002 held while the sync is live";
 const load_game_held = "cloud sync: menu entry 10004 held while the sync is live";
 const skip_requested = "cloud sync: skip to offline requested";
+/// A cancelled run settles as failed.
+const sync_failed = "cloud sync: sync failed:";
 const load_begins = "LOADTRACE: CICLoad::Exec begin";
 const load_ends = "LOADTRACE: CICLoad::Exec end";
 
@@ -101,7 +106,7 @@ fn envValue(allocator: std.mem.Allocator, key: []const u8) !?[]const u8 {
     return try allocator.dupe(u8, value);
 }
 
-test "a live startup sync holds a load, from the menu and from the command line, until it settles or is skipped" {
+test "a live startup sync holds a load, from the menu and from the command line, until the run has settled, skipped or not" {
     const io = testing.io;
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
@@ -170,27 +175,30 @@ test "a live startup sync holds a load, from the menu and from the command line,
     // The pull the skips cut short: ten minutes of it.
     try writeZeros(io, allocator, remote_dir, "pad_endless.bin", endless_pad_bytes);
 
-    // line-skip: the held load starts with the click.
+    // line-skip: the held load starts when the skipped run has stopped, after
+    // the click and not with it.
     {
         const schedule = "60:msg=10004,t1500:" ++ skip_click ++ "," ++ exit_after_load ++ leave_exit_sync;
         const log = try runGame(io, allocator, game, root, user, "line-skip", schedule, &.{"-" ++ save}, &.{.{ "RCLONE_BWLIMIT", limit }});
-        try expectOrder(log, "line-skip", &.{ begun, load_held, menu_holds, load_game_held, menu_gives_back, skip_requested, "cloud sync: held load of \"" ++ save ++ "\" begun, the sync was skipped", load_begins, load_ends });
+        try expectOrder(log, "line-skip", &.{ begun, load_held, menu_holds, load_game_held, skip_requested, sync_failed, "cloud sync: held load of \"" ++ save ++ "\" begun, the skipped sync has stopped", load_begins, load_ends });
         try expectOneLoad(log, "line-skip");
         // The run was cut short, not finished: the load did not wait it out.
         try testing.expectEqual(@as(usize, 0), std.mem.count(u8, log, "cloud sync: sync finished"));
     }
 
-    // menu-skip: the entries come back with the click, and the save loads.
+    // menu-skip: the entries come back when the skipped run has stopped, and
+    // the save loads. The schedule follows the run's end (state 5, failed: a
+    // cancelled run), not a guess at how long the stop takes.
     {
-        const schedule = "60:msg=10004,t1500:" ++ skip_click ++ ",t500:shot,t500:" ++ load_by_menu ++ leave_exit_sync;
+        const schedule = "60:msg=10004,t1500:" ++ skip_click ++ ",vCloudSync.State=5:var=CloudGate.Stopped=1,t300:shot,t300:" ++ load_by_menu ++ leave_exit_sync;
         const log = try runGame(io, allocator, game, root, user, "menu-skip", schedule, &.{}, &.{.{ "RCLONE_BWLIMIT", limit }});
-        // The menu answers the click itself; the main loop cancels the run on
-        // its next pass.
-        try expectOrder(log, "menu-skip", &.{ begun, menu_holds, load_game_held, menu_gives_back, skip_requested, load_begins, load_ends });
+        // The main loop cancels the run on the pass after the click; the menu
+        // gives its entries back only once that run has settled.
+        try expectOrder(log, "menu-skip", &.{ begun, menu_holds, load_game_held, skip_requested, sync_failed, menu_gives_back, load_begins, load_ends });
         try expectOneLoad(log, "menu-skip");
         try testing.expectEqual(@as(usize, 1), std.mem.count(u8, log, load_game_held));
         try testing.expectEqual(@as(usize, 0), std.mem.count(u8, log, "cloud sync: sync finished"));
-        try expectGreyed(io, allocator, user, "t500", false);
+        try expectGreyed(io, allocator, user, "t300", false);
     }
     // The pull never finished, so the file never arrived.
     const pad_path = try std.fs.path.join(allocator, &.{ profile_dir, "pad_endless.bin" });

@@ -3279,7 +3279,7 @@ pub fn build(b: *std.Build) void {
     cloud_gate_game_run.setEnvironmentVariable("BK_CLOUD_GATE_GAME", rootPath(b, b.fmt("{s}/{s}", .{ stage_root, stage_game_name })));
     cloud_gate_game_run.has_side_effects = true;
     cloud_gate_game_run.step.dependOn(install_game_step);
-    const cloud_gate_game_step = b.step("cloud-gate-game-reads-it", "On the real Game, keep a startup sync against a local-filesystem remote live with rclone's bandwidth limit and prove that a load, asked for from the main menu or by a save on the command line, does not start while the sync is live, starts when it settles and starts when the indicator's skip is clicked");
+    const cloud_gate_game_step = b.step("cloud-gate-game-reads-it", "On the real Game, keep a startup sync against a local-filesystem remote live with rclone's bandwidth limit and prove that a load, asked for from the main menu or by a save on the command line, does not start while the sync is live, starts when it settles and, after the indicator's skip, starts only once the cancelled run has stopped");
     cloud_gate_game_step.dependOn(&cloud_gate_game_tests.step);
     if (test_mode == .run) cloud_gate_game_step.dependOn(&cloud_gate_game_run.step);
 

@@ -261,6 +261,9 @@ static bool g_bCloudExitSyncHandled = false;
 // replace it is live: the load waits at the main menu, whose indicator shows
 // the run and offers the skip, and BeginHeldCloudLoad starts it.
 static std::string g_szCloudHeldLoad;
+// The player took the skip for the run now live. The skip only asks that run
+// to stop; what is held for it goes on when the poll reports it settled.
+static bool g_bCloudSkipTaken = false;
 
 // A Cloud.* option's value through the live option system - available once
 // the config has been read, unlike the raw-scan path the startup window
@@ -421,11 +424,12 @@ static void BeginRequestedCloudSync( const char *pszWho, bool bRepair = false )
 	SetGlobalVar( "CloudSync.Error", "" );
 	NStr::DebugTrace( "cloud sync: %s requested, %s begun for \"%s\"\n", pszWho, bRepair ? "repair" : "sync", szProfile.c_str() );
 }
-// The command line's load, held behind the startup sync, goes on: the run
-// settled - whatever its outcome, the profile is as that run left it - or
-// the player took the skip and plays what is on this machine. CICLoad pops
-// every interface, so wherever the player went in the menu meanwhile, the
-// load they asked for at launch is what they get.
+// The command line's load, held behind the startup sync, goes on once the
+// run has settled: whatever its outcome, the profile is as that run left it.
+// A run the player skipped settles when its transfer has been stopped, and
+// the player then plays what is on this machine. CICLoad pops every
+// interface, so wherever the player went in the menu meanwhile, the load
+// they asked for at launch is what they get.
 static void BeginHeldCloudLoad( IMainLoop *pMainLoop, const char *pszWhy )
 {
 	if ( g_szCloudHeldLoad.empty() )
@@ -1205,10 +1209,14 @@ int RunGame( const BkGameLaunchInfo &launch )
 				{
 					NCloudSync::Cancel( g_nCloudStartupSync );
 					NStr::DebugTrace( "cloud sync: skip to offline requested\n" );
-					// The skip is the player's word to go on with what is here:
-					// the menu gives its entries back at the click, and a load
-					// held for this run starts with it.
-					BeginHeldCloudLoad( pMainLoop, "the sync was skipped" );
+					// Cancel only asks: the worker reads the request on its next
+					// poll, stops the transfer and waits for it to end (bounded,
+					// engine.zig's job_stop_wait_ms). Until the poll below reports
+					// the run settled rclone may still be writing the very save a
+					// load would open, so a held load and the menu's entries wait
+					// for that and not for the click (review finding on pull
+					// request 21).
+					g_bCloudSkipTaken = true;
 				}
 			}
 			if ( GetGlobalVar( "CloudSync.Retry", 0 ) )
@@ -1300,7 +1308,8 @@ int RunGame( const BkGameLaunchInfo &launch )
 					g_nCloudStartupSync = -1;
 					if ( g_bCloudExitSyncHandled )
 						SetGlobalVar( "CloudSync.ExitSync", 0 );
-					BeginHeldCloudLoad( pMainLoop, "the sync settled" );
+					BeginHeldCloudLoad( pMainLoop, g_bCloudSkipTaken ? "the skipped sync has stopped" : "the sync settled" );
+					g_bCloudSkipTaken = false;
 				}
 			}
 			// Post-save push. Saves bump a counter (CMainLoop::Command); every

@@ -25,8 +25,8 @@ class CInterfaceMainMenu : public CInterfaceInterMission
 	void RefreshCloudIndicator();
 	// A live run may still replace the profile's saves, so the entries that
 	// read or write them (IUIState::GetProfileEntries) are greyed out and
-	// their messages dropped for as long as the indicator offers the skip:
-	// until the run settles or the player takes that skip.
+	// their messages dropped for as long as the run is live: until it settles,
+	// which after the indicator's skip is when its transfer has been stopped.
 	bool bCloudHold;
 	void SetCloudHold( bool bHold );
 	void ApplyCloudHold( IUIState *pState );

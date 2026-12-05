@@ -309,11 +309,14 @@ void CInterfaceMainMenu::RefreshCloudIndicator()
 			bCloudSkipRequested = false;
 		bCloudRetryRequested = false;
 	}
-	// The hold follows the indicator: it is on exactly while the label offers
-	// the skip, so the player always sees why an entry is grey and has the
-	// way past it under the cursor. A layout without the indicator (a mod's
-	// own main menu) returned above and holds nothing.
-	SetCloudHold( bRunning && !bCloudSkipRequested );
+	// The hold is the run's: on while it is live, the skip taken or not. The
+	// skip only asks the run to stop, and until the main loop reports it
+	// settled the transfer may still be writing a save; the entries come back
+	// with that settle, a moment after the click (the engine's wait for the
+	// stop is bounded). The label answers the click at once. A layout
+	// without the indicator (a mod's own main menu) returned above and holds
+	// nothing.
+	SetCloudHold( bRunning );
 	std::string szKey;
 	bool bClickable = false;
 	switch ( nState )

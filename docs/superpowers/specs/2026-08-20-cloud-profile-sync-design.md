@@ -445,10 +445,29 @@ sync and backup, and must stay that way.
 - **While a run is live, nothing that reads or writes the profile's saves
   starts** (review finding on pull request 1, decided 2026-12-06). The run
   may be about to replace a save with the newer one from the cloud, or be
-  writing it. The hold is on while `CloudSync.State` is 1 to 3 and the player
-  has not taken the skip, which is exactly while the main menu's indicator
-  offers that skip; it ends when the run settles, whatever its outcome, or at
-  the skip's click.
+  writing it. The hold is on while `CloudSync.State` is 1 to 3; it ends when
+  the run settles, whatever its outcome.
+  - **The skip asks; the hold ends when the run has stopped** (review finding
+    on pull request 21, 2026-12-06). `NCloudSync::Cancel` sets a flag the
+    worker reads on its next poll (250 ms); it then stops the transfer and
+    waits for it to end, at most `default_job_stop_wait_ms` (ten seconds).
+    Until the main loop reports that run settled rclone may still be writing
+    the save a load would open, so the entries come back and a held load
+    starts with the settle, not with the click. The indicator's label answers
+    the click at once ("offline"). Before this change the tier's own log
+    showed the fault: after the click the held load ran from
+    `CICLoad::Exec begin` to its end, and only then came
+    `cloud sync: sync failed: Cancelled`. With it, on Windows x64, the
+    cancelled run settled 76 menu frames after the click and the entries came
+    back with that.
+  - **The bound, and what it leaves open.** A stop the daemon does not confirm
+    within those ten seconds settles the run all the same (`stopJob` returns
+    false, the run still ends as cancelled), so that a wedged daemon cannot
+    keep the player at a grey menu. The job is then not known to have ended:
+    the engine keeps it as `active_job` and stops it again before the next
+    run or at teardown. For that case the hold ends with the transfer
+    possibly still live; closing it would mean ending the daemon when a stop
+    is not confirmed, which strands bisync's lock, and is not done here.
   - **The menu's entries are greyed out, not queued.** Each menu names its
     profile entries (`IUIState::GetProfileEntries`): New game and Load game;
     in New game the campaigns, the tutorial, the single missions and the
@@ -466,8 +485,8 @@ sync and backup, and must stay that way.
     for, and it needs no new text and no popup.
   - **A save named on the command line is held**, there being no entry to
     grey: the Game opens the main menu instead, and the load starts by
-    itself when the run settles or with the skip (`BeginHeldCloudLoad` in
-    `GameMain.cpp`). An exit meanwhile drops it.
+    itself when the run settles, a skipped run's stop included
+    (`BeginHeldCloudLoad` in `GameMain.cpp`). An exit meanwhile drops it.
   - The hold reads the state, not the kind of run, so a Retry, a Sync now and
     a post-save push hold the entries the same way; the post-save push now
     publishes its state at once, as a requested run always did.
@@ -480,9 +499,11 @@ sync and backup, and must stay that way.
     while a load is in progress.
   - `zig build cloud-gate-game-reads-it` proves it on the real Game against a
     local-filesystem remote: a load asked for from the menu and by a save on
-    the command line does not start while the startup sync is live, starts
-    when it settles and starts with the skip, and the held entries are grey
-    in a frame shot. The sync is slow by rclone's own bandwidth limit
+    the command line does not start while the startup sync is live and
+    starts when it settles; after the skip the log shows the request, then
+    the cancelled run's end, and only then the entries given back or the held
+    load begun; and the held entries are grey in a frame shot. The sync is
+    slow by rclone's own bandwidth limit
     (`RCLONE_BWLIMIT` in the Game's environment, which the daemon inherits);
     nothing in the Game waits for the test. The harness's `v<name>=<number>`
     key, new with it, fires an entry when a global var holds a number, so a
