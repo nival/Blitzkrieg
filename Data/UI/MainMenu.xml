@@ -253,6 +253,10 @@
 					<WindowSize x="320" y="50"/>
 					<States>
 						<item>
+							<AppearanceDisabled Color="-1" Specular="-16777216" TextColor="0xff999999">
+								<Texture>ui\intermissiontextures\back-mainmenu</Texture>
+								<Maps x1="439" y1="788" x2="324" y2="50"/>
+							</AppearanceDisabled>
 							<AppearanceNormal Color="-1" Specular="-16777216" TextColor="0xffffbe34">
 								<Texture>ui\intermissiontextures\back-mainmenu</Texture>
 								<Maps x1="439" y1="788" x2="324" y2="50"/>
@@ -303,6 +307,10 @@
 					<WindowSize x="320" y="50"/>
 					<States>
 						<item>
+							<AppearanceDisabled Color="-1" Specular="-16777216" TextColor="0xff999999">
+								<Texture>ui\intermissiontextures\back-mainmenu</Texture>
+								<Maps x1="439" y1="788" x2="324" y2="50"/>
+							</AppearanceDisabled>
 							<AppearanceNormal Color="-1" Specular="-16777216" TextColor="0xffffbe34">
 								<Texture>ui\intermissiontextures\back-mainmenu</Texture>
 								<Maps x1="439" y1="788" x2="324" y2="50"/>
@@ -385,6 +393,10 @@
 					<WindowSize x="320" y="50"/>
 					<States>
 						<item>
+							<AppearanceDisabled Color="-1" Specular="-16777216" TextColor="0xff999999">
+								<Texture>ui\intermissiontextures\back-mainmenu</Texture>
+								<Maps x1="439" y1="788" x2="324" y2="50"/>
+							</AppearanceDisabled>
 							<AppearanceNormal Color="-1" Specular="-16777216" TextColor="0xffffbe34">
 								<Texture>ui\intermissiontextures\back-mainmenu</Texture>
 								<Maps x1="439" y1="788" x2="324" y2="50"/>
@@ -777,6 +789,10 @@
 					<WindowSize x="320" y="50"/>
 					<States>
 						<item>
+							<AppearanceDisabled Color="-1" Specular="-16777216" TextColor="0xff999999">
+								<Texture>ui\intermissiontextures\back-mainmenu</Texture>
+								<Maps x1="439" y1="788" x2="324" y2="50"/>
+							</AppearanceDisabled>
 							<AppearanceNormal Color="-1" Specular="-16777216" TextColor="0xffffbe34">
 								<Texture>ui\intermissiontextures\back-mainmenu</Texture>
 								<Maps x1="439" y1="788" x2="324" y2="50"/>
@@ -1091,6 +1107,10 @@
 					<WindowSize x="320" y="50"/>
 					<States>
 						<item>
+							<AppearanceDisabled Color="-1" Specular="-16777216" TextColor="0xff999999">
+								<Texture>ui\intermissiontextures\back-mainmenu</Texture>
+								<Maps x1="439" y1="788" x2="324" y2="50"/>
+							</AppearanceDisabled>
 							<AppearanceNormal Color="-1" Specular="-16777216" TextColor="0xffffbe34">
 								<Texture>ui\intermissiontextures\back-mainmenu</Texture>
 								<Maps x1="439" y1="788" x2="324" y2="50"/>
@@ -1116,6 +1136,10 @@
 					<WindowSize x="320" y="50"/>
 					<States>
 						<item>
+							<AppearanceDisabled Color="-1" Specular="-16777216" TextColor="0xff999999">
+								<Texture>ui\intermissiontextures\back-mainmenu</Texture>
+								<Maps x1="439" y1="788" x2="324" y2="50"/>
+							</AppearanceDisabled>
 							<AppearanceNormal Color="-1" Specular="-16777216" TextColor="0xffffbe34">
 								<Texture>ui\intermissiontextures\back-mainmenu</Texture>
 								<Maps x1="439" y1="788" x2="324" y2="50"/>
@@ -1141,6 +1165,10 @@
 					<WindowSize x="320" y="50"/>
 					<States>
 						<item>
+							<AppearanceDisabled Color="-1" Specular="-16777216" TextColor="0xff999999">
+								<Texture>ui\intermissiontextures\back-mainmenu</Texture>
+								<Maps x1="439" y1="788" x2="324" y2="50"/>
+							</AppearanceDisabled>
 							<AppearanceNormal Color="-1" Specular="-16777216" TextColor="0xffffbe34">
 								<Texture>ui\intermissiontextures\back-mainmenu</Texture>
 								<Maps x1="439" y1="788" x2="324" y2="50"/>
@@ -1248,6 +1276,10 @@
 					<WindowSize x="320" y="50"/>
 					<States>
 						<item>
+							<AppearanceDisabled Color="-1" Specular="-16777216" TextColor="0xff999999">
+								<Texture>ui\intermissiontextures\back-mainmenu</Texture>
+								<Maps x1="439" y1="788" x2="324" y2="50"/>
+							</AppearanceDisabled>
 							<AppearanceNormal Color="-1" Specular="-16777216" TextColor="0xffffbe34">
 								<Texture>ui\intermissiontextures\back-mainmenu</Texture>
 								<Maps x1="439" y1="788" x2="324" y2="50"/>
@@ -1273,6 +1305,10 @@
 					<WindowSize x="320" y="50"/>
 					<States>
 						<item>
+							<AppearanceDisabled Color="-1" Specular="-16777216" TextColor="0xff999999">
+								<Texture>ui\intermissiontextures\back-mainmenu</Texture>
+								<Maps x1="439" y1="788" x2="324" y2="50"/>
+							</AppearanceDisabled>
 							<AppearanceNormal Color="-1" Specular="-16777216" TextColor="0xffffbe34">
 								<Texture>ui\intermissiontextures\back-mainmenu</Texture>
 								<Maps x1="439" y1="788" x2="324" y2="50"/>
@@ -1435,6 +1471,10 @@
 					<WindowSize x="320" y="50"/>
 					<States>
 						<item>
+							<AppearanceDisabled Color="-1" Specular="-16777216" TextColor="0xff999999">
+								<Texture>ui\intermissiontextures\back-mainmenu</Texture>
+								<Maps x1="439" y1="788" x2="324" y2="50"/>
+							</AppearanceDisabled>
 							<AppearanceNormal Color="-1" Specular="-16777216" TextColor="0xffffbe34">
 								<Texture>ui\intermissiontextures\back-mainmenu</Texture>
 								<Maps x1="439" y1="788" x2="324" y2="50"/>
@@ -1485,6 +1525,10 @@
 					<WindowSize x="320" y="50"/>
 					<States>
 						<item>
+							<AppearanceDisabled Color="-1" Specular="-16777216" TextColor="0xff999999">
+								<Texture>ui\intermissiontextures\back-mainmenu</Texture>
+								<Maps x1="439" y1="788" x2="324" y2="50"/>
+							</AppearanceDisabled>
 							<AppearanceNormal Color="-1" Specular="-16777216" TextColor="0xffffbe34">
 								<Texture>ui\intermissiontextures\back-mainmenu</Texture>
 								<Maps x1="439" y1="788" x2="324" y2="50"/>

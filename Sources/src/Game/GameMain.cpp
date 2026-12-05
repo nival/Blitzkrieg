@@ -257,6 +257,10 @@ static std::uint64_t g_nCloudSyncDueMs = 0;
 // loop answered: whatever run the shutdown screen waited on is the exit
 // sync, and the post-loop path must not begin a second one.
 static bool g_bCloudExitSyncHandled = false;
+// The save the command line named, while the startup sync that may still
+// replace it is live: the load waits at the main menu, whose indicator shows
+// the run and offers the skip, and BeginHeldCloudLoad starts it.
+static std::string g_szCloudHeldLoad;
 
 // A Cloud.* option's value through the live option system - available once
 // the config has been read, unlike the raw-scan path the startup window
@@ -416,6 +420,19 @@ static void BeginRequestedCloudSync( const char *pszWho, bool bRepair = false )
 	SetGlobalVar( "CloudSync.State", (int)NCloudSync::STATE_STARTING );
 	SetGlobalVar( "CloudSync.Error", "" );
 	NStr::DebugTrace( "cloud sync: %s requested, %s begun for \"%s\"\n", pszWho, bRepair ? "repair" : "sync", szProfile.c_str() );
+}
+// The command line's load, held behind the startup sync, goes on: the run
+// settled - whatever its outcome, the profile is as that run left it - or
+// the player took the skip and plays what is on this machine. CICLoad pops
+// every interface, so wherever the player went in the menu meanwhile, the
+// load they asked for at launch is what they get.
+static void BeginHeldCloudLoad( IMainLoop *pMainLoop, const char *pszWhy )
+{
+	if ( g_szCloudHeldLoad.empty() )
+		return;
+	NStr::DebugTrace( "cloud sync: held load of \"%s\" begun, %s\n", g_szCloudHeldLoad.c_str(), pszWhy );
+	pMainLoop->Command( MAIN_COMMAND_LOAD, g_szCloudHeldLoad.c_str() );
+	g_szCloudHeldLoad.clear();
 }
 int RunGame( const BkGameLaunchInfo &launch )
 {
@@ -1094,8 +1111,24 @@ int RunGame( const BkGameLaunchInfo &launch )
 		{
 			pMainLoop->Command( MISSION_COMMAND_GAMESPY_CLIENT, (cmdp.szIPToGameSpyConnect + '"' + cmdp.szGameSpyPassword).c_str() );
 		}
-		else if ( !cmdp.szSaveFile.empty() ) 
-			pMainLoop->Command( MAIN_COMMAND_LOAD, cmdp.szSaveFile.c_str() );
+		else if ( !cmdp.szSaveFile.empty() )
+		{
+			// A startup sync still running may be about to replace this very
+			// save with the newer one from the cloud, or be writing it now. The
+			// load waits for it at the main menu instead of behind the splash:
+			// the menu is where the run is shown and where the skip is. A run
+			// that has settled by now holds nothing; its poll is a futex and a
+			// struct copy.
+			const NCloudSync::EState eStartupSync = g_nCloudStartupSync >= 0 ? NCloudSync::Poll( g_nCloudStartupSync ) : NCloudSync::STATE_IDLE;
+			if ( eStartupSync == NCloudSync::STATE_STARTING || eStartupSync == NCloudSync::STATE_PAIRING || eStartupSync == NCloudSync::STATE_SYNCING )
+			{
+				g_szCloudHeldLoad = cmdp.szSaveFile;
+				NStr::DebugTrace( "cloud sync: load of \"%s\" held while the startup sync is live\n", cmdp.szSaveFile.c_str() );
+				pMainLoop->Command( MISSION_COMMAND_MAIN_MENU, "0" );
+			}
+			else
+				pMainLoop->Command( MAIN_COMMAND_LOAD, cmdp.szSaveFile.c_str() );
+		}
 		// An explicitly named map wins over startup smoke. -reference-scene implies
 		// smoke, which parked at the main menu and made it impossible to capture an
 		// in-game frame without a human driving the menus.
@@ -1172,6 +1205,10 @@ int RunGame( const BkGameLaunchInfo &launch )
 				{
 					NCloudSync::Cancel( g_nCloudStartupSync );
 					NStr::DebugTrace( "cloud sync: skip to offline requested\n" );
+					// The skip is the player's word to go on with what is here:
+					// the menu gives its entries back at the click, and a load
+					// held for this run starts with it.
+					BeginHeldCloudLoad( pMainLoop, "the sync was skipped" );
 				}
 			}
 			if ( GetGlobalVar( "CloudSync.Retry", 0 ) )
@@ -1224,6 +1261,9 @@ int RunGame( const BkGameLaunchInfo &launch )
 				// post-save push - is simply the run waited for.
 				RemoveGlobalVar( "CloudSync.ExitRequested" );
 				g_bCloudExitSyncHandled = true;
+				// The player is leaving: a load still held for the startup sync
+				// is not started behind the shutdown screen when that run settles.
+				g_szCloudHeldLoad.clear();
 				SerializeConfig( false, SERIALIZE_CONFIG_OPTIONS | SERIALIZE_CONFIG_BINDS | SERIALIZE_CONFIG_HELPCALLS );
 				if ( g_nCloudStartupSync < 0 )
 				{
@@ -1260,6 +1300,7 @@ int RunGame( const BkGameLaunchInfo &launch )
 					g_nCloudStartupSync = -1;
 					if ( g_bCloudExitSyncHandled )
 						SetGlobalVar( "CloudSync.ExitSync", 0 );
+					BeginHeldCloudLoad( pMainLoop, "the sync settled" );
 				}
 			}
 			// Post-save push. Saves bump a counter (CMainLoop::Command); every
@@ -1288,7 +1329,14 @@ int RunGame( const BkGameLaunchInfo &launch )
 						const std::string szProfile = GetGlobalVar( "Profile.Name", "" );
 						g_nCloudStartupSync = NCloudSync::Begin( szProfile.c_str(), CloudSyncOptionOn( "Cloud.Config.Backup" ) );
 						if ( g_nCloudStartupSync >= 0 )
+						{
+							// Published at once, as a requested run is: the poll
+							// above has run for this frame, and the menu holds its
+							// profile entries by this state. A frame of the old
+							// state would let a click through behind the run.
+							SetGlobalVar( "CloudSync.State", (int)NCloudSync::STATE_STARTING );
 							NStr::DebugTrace( "cloud sync: post-save sync begun for \"%s\"\n", szProfile.c_str() );
+						}
 					}
 				}
 			}
@@ -1323,6 +1371,11 @@ int RunGame( const BkGameLaunchInfo &launch )
 			// in between (a jump of more than half a second): the clock the chat lines
 			// expire on (UI.TextAnimTime), and what a loaded game, which starts
 			// paused, still counts.
+			// An entry keyed v<name>=<number> fires once the entries before it have
+			// run and the global var <name> holds that number: for what ends when
+			// it ends and not after a time, a cloud sync's run (CloudSync.State)
+			// above all - a schedule that guessed its length either waited far too
+			// long or was overtaken on a slow machine.
 			// A shot is named after its key, autoshot_<key>_<w>x<h>.rgba.
 			// It also reports frame timing every 120 frames, which is how the menu
 			// frame rate is measured headless.
@@ -1435,12 +1488,18 @@ int RunGame( const BkGameLaunchInfo &launch )
 					if ( nColon == std::string::npos )
 						continue;
 					const std::string szKey = szEntry.substr( 0, nColon );
-					if ( !szKey.empty() && ( szKey[0] == 'g' || szKey[0] == 't' ) )
+					if ( !szKey.empty() && ( szKey[0] == 'g' || szKey[0] == 't' || szKey[0] == 'v' ) )
 					{
 						if ( autoUIGameTimeFired.count( nEntryPos ) != 0 )
 							continue;
 						const unsigned nWait = unsigned( atoi( szKey.c_str() + 1 ) );
-						const bool bDue = szKey[0] == 'g' ? nAutoUIGameTime >= nAutoUIGameBase + nWait : nAutoUIAbsTime >= nAutoUIAbsBase + nWait;
+						bool bDue = szKey[0] == 'g' ? nAutoUIGameTime >= nAutoUIGameBase + nWait : nAutoUIAbsTime >= nAutoUIAbsBase + nWait;
+						if ( szKey[0] == 'v' )
+						{
+							const size_t nEq = szKey.find( '=' );
+							bDue = nEq != std::string::npos &&
+								GetGlobalVar( szKey.substr( 1, nEq - 1 ).c_str(), 0 ) == atoi( szKey.c_str() + nEq + 1 );
+						}
 						if ( bAutoUIEarlierPending || !bDue )
 						{
 							bAutoUIEarlierPending = true;

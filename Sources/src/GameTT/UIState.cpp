@@ -403,3 +403,45 @@ bool CUIDemoMainMenuState::ProcessMessage( const SGameMessage &msg )
 	}
 	return false;
 }
+// What each menu holds while a cloud sync run is live (IUIState::
+// GetProfileEntries): every entry behind which a game starts or loads, a
+// replay or a save is listed, or the profiles themselves are renamed and
+// deleted. The cutscene list is among them because it reads the saves'
+// headers to know which campaigns were begun. Settings, mods, credits and
+// multiplayer stay free: none of them reads a save, and a multiplayer game
+// writes none.
+const int *CUIMainMenuState::GetProfileEntries() const
+{
+	static const int entries[] = { IMC_OK, IMC_LOAD_GAME, 0 };
+	return entries;
+}
+const int *CUINewGameState::GetProfileEntries() const
+{
+	static const int entries[] = { IMC_SCENARIO, IMC_TUTORIAL, IMC_SINGLE_MISSION, IMC_PLAYER_PROFILE, 0 };
+	return entries;
+}
+const int *CUISelectCampaignState::GetProfileEntries() const
+{
+	static const int entries[] = { IMC_GERMAN_CAMPAIGN, IMC_RUSSIAN_CAMPAIGN, IMC_ALLIES_CAMPAIGN, 0 };
+	return entries;
+}
+const int *CUIOptionsState::GetProfileEntries() const
+{
+	static const int entries[] = { IMC_VIDEO, 0 };
+	return entries;
+}
+const int *CUICustomGameState::GetProfileEntries() const
+{
+	static const int entries[] = { IMC_CUSTOM_CAMPAIGNS, IMC_CUSTOM_CHAPTERS, IMC_CUSTOM_MISSIONS, 0 };
+	return entries;
+}
+const int *CUILoadGameState::GetProfileEntries() const
+{
+	static const int entries[] = { IMC_LOAD_LOAD_GAME, IMC_LOAD_LOAD_REPLAY, 0 };
+	return entries;
+}
+const int *CUIDemoMainMenuState::GetProfileEntries() const
+{
+	static const int entries[] = { IMC_DEMO_NEW_GAME, IMC_DEMO_LOAD_GAME, 0 };
+	return entries;
+}
