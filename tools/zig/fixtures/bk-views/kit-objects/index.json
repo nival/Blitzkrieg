@@ -97,5 +97,41 @@
 },
 {
 "path": "TerraObjects/Common/Summer/Coast/28"
+},
+{
+"path": "TerraObjects/Common/Summer/Ravine/01"
+},
+{
+"path": "TerraObjects/Common/Summer/Ravine/12"
+},
+{
+"path": "TerraObjects/Common/Summer/Ravine/13"
+},
+{
+"path": "TerraObjects/Common/Summer/Ravine/27"
+},
+{
+"path": "TerraObjects/Common/Summer/Ravine/28"
+},
+{
+"path": "TerraObjects/Common/Summer/Ravine/34"
+},
+{
+"path": "TerraObjects/Common/Summer/Ravine/35"
+},
+{
+"path": "TerraObjects/Common/Summer/Ravine/42"
+},
+{
+"path": "TerraObjects/Common/Winter/Ravine/Big/01"
+},
+{
+"path": "TerraObjects/Common/Winter/Ravine/Big/02"
+},
+{
+"path": "TerraObjects/Common/Winter/Ravine/Big/04"
+},
+{
+"path": "TerraObjects/Common/Winter/Ravine/Big/06"
 }
 ]

@@ -551,6 +551,22 @@ test "kit views are what the Game draws at every step: each turn's fixture pictu
 /// (red 16 of 31) and where the land has the cliff's wall behind it (24).
 const land_cliff = Object{ .name = "Coast28", .folder = "Data/Objects/TerraObjects/Common/Summer/Coast/28", .mod_dir = "objects/TerraObjects/Common/Summer/Coast" };
 const kit_objects_dir = "tools/zig/fixtures/bk-views/kit-objects";
+
+/// The land test's cliff: Coast 28, or, for a run by hand, the standing terra
+/// object BK_LAND_OBJECT names as `<objects.xml name>;<its path under
+/// Data/Objects>` (`Ravine12;TerraObjects/Common/Summer/Ravine/12`), so every
+/// kind that stands can be held against the same measure. The floors stay
+/// Coast 28's: a small kind fails the land's floor with its numbers written.
+fn landObject(allocator: std.mem.Allocator) !Object {
+    const value = (try game_views.envValue(allocator, "BK_LAND_OBJECT")) orelse return land_cliff;
+    const split = std.mem.indexOfScalar(u8, value, ';') orelse return error.BadLandObject;
+    const under = value[split + 1 ..];
+    return .{
+        .name = value[0..split],
+        .folder = try std.fmt.allocPrint(allocator, "Data/Objects/{s}", .{under}),
+        .mod_dir = try std.fmt.allocPrint(allocator, "objects/{s}", .{std.fs.path.dirname(under) orelse return error.BadLandObject}),
+    };
+}
 /// MC_SHOW_OBJECTS (GameTT/iMission.h), a `msg=` as `show_terrain`.
 const show_objects = "2097154";
 /// The passes off in every shot of the land test: the shadows too, which fall
@@ -583,16 +599,17 @@ test "a standing cliff's land is the ground the Game has drawn: at every step it
     cwd.deleteTree(io, root_rel) catch {};
     const data = try std.fs.path.join(allocator, &.{ root, "mods", turn.mod_name, "data" });
     const map = try writeStandingMod(io, allocator, data, "Data/Maps/road3d.xml");
-    const under = land_cliff.folder["Data/Objects/".len..];
+    const cliff = try landObject(allocator);
+    const under = cliff.folder["Data/Objects/".len..];
     const kit_dir = try std.fmt.allocPrint(allocator, "{s}/{s}", .{ kit_objects_dir, under });
     // `side` draws no turns of a terra object: its turns are its kit views alone.
-    try game_views.runTool(io, allocator, tool, &.{ "kit", kit_dir, land_cliff.folder, "--own-turns", try std.fs.path.join(allocator, &.{ data, "objects", std.fs.path.dirname(under).? }) });
+    try game_views.runTool(io, allocator, tool, &.{ "kit", kit_dir, cliff.folder, "--own-turns", try std.fs.path.join(allocator, &.{ data, "objects", std.fs.path.dirname(under).? }) });
 
     // The cliff's zero cross 240, -200 AI units from the point the shots look
     // at (a multiple of 4, so it falls on a whole pixel).
     const d = [2]i32{ 240, -200 };
     try control.writeMap(io, allocator, data, "land.xml", map, try std.fmt.allocPrint(allocator, "<item Direction=\"0\" Player=\"-1\" ScriptID=\"-1\" HP=\"1\" FrameIndex=\"-1\"><Name>{s}</Name>" ++
-        "<Position x=\"{d}\" y=\"{d}\" z=\"0\"/><Link LinkID=\"1\" Intention=\"0\" LinkWith=\"0\"/></item>", .{ land_cliff.name, shadow_middle_ai + d[0], shadow_middle_ai + d[1] }));
+        "<Position x=\"{d}\" y=\"{d}\" z=\"0\"/><Link LinkID=\"1\" Intention=\"0\" LinkWith=\"0\"/></item>", .{ cliff.name, shadow_middle_ai + d[0], shadow_middle_ai + d[1] }));
     const place = [2]i32{ turn.centre[0] + @divExact(d[0] + d[1], 2), turn.centre[1] + @divExact(d[0] - d[1], 4) };
 
     // One run of the Game, three shots a camera step: the scene; the ground

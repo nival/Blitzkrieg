@@ -2769,3 +2769,59 @@ ground since is gone from that land.
   code draws them before the second copy, as the shadows); whether the Game lays anything on the ground after the
   units; the cost of the second copy (one more blit of the scene in a frame that shows a cliff's land); tutorial 2
   by eye; macOS and Linux, by CI (the camera-turn tiers run here alone).
+
+## Twelve ravines stand (2026-12-06)
+
+The maintainer on the first USSR mission (`Data/Maps/USSR/Finland/intro_ussr.bzm`) with Remastered on, 2026-12-05:
+"coasts are also lying on their side". The banks at its frozen river are winter ravines (`W_RavineBig02` twice,
+`W_RavineBig06` once among twelve laid there): flat 2003 pictures that turn with the ground, as the river cliffs did
+before "The coast cliffs stand" above. The ravines with a face were modelled as the cliffs were (outside the repo:
+`D:/bk-v2/ravines` and `D:/bk-v2/wravines`, each with a README; review sheets `D:/bk-v2/reviews/ravines_2026-12-05.pdf`
+and `wravines_2026-12-05.pdf`).
+
+- **Which stand.** Summer `Ravine` 01, 12, 13, 27, 28, 34, 35, 42 (457 of the 3448 summer ravines laid on the shipped
+  maps) and winter `Ravine/Big` 01, 02, 04, 06 (77 of the 253 winter ones). Counted by `ravine_places.py`
+  (`zig-out/local-test/ravines-1206/`): each object's name in a map's bytes is followed by its AI point.
+- **Which stay flat, and still lie on their side in a turned view.** Summer 02, 06, 14, 16, 19, 29, 30, 32, 33 have a
+  face and were drawn, but the draws were no banks (a ring, a tray, plates, a string of grains; 507 laid); winter
+  Big 03 the same (two of them in the first USSR mission), and the low winter ledges Big 05, 07, 08, 09 and the
+  Little kinds. The other 22 summer kinds have no face and were not drawn. Three of the first mission's twelve banks
+  stand.
+- **Fixtures.** `tools/zig/fixtures/bk-views/kit-objects/TerraObjects/Common/Summer/Ravine/<NN>` and
+  `.../Winter/Ravine/Big/<NN>`, 36 pictures and a views.json each, and their lines in index.json, written by
+  `D:/bk-v2/cliffs/cliff_fixtures.py` (`BK_FAMILY`) from the two export folders. The twin (the land that shows the
+  Game's ground): for summer 01, 12 and 13 the land behind the crest; for 27, 28, 34, 35, 42 and the four winter
+  kinds the model's level top too, so a winter bank's top is the map's own snow. The winter kinds lie a folder deeper
+  than the others; `build.zig`'s loop takes a path of any depth.
+- **The Game reads them.** `zig build kit-objects` (193 s): `bk-views kit --own-turns` lays each of the twelve and
+  `bk-views-roundtrip --kit=` checks every pack against its kit view through the engine's reader.
+- **Each alone in the Game.** The land tier's test takes another kind than Coast 28 by `BK_LAND_OBJECT=<objects.xml
+  name>;<path under Data/Objects>` (`landObject`, `tools/zig/camera_turn_full3d_game_reads_it.zig`); its floors stay
+  Coast 28's. Each of the twelve on road3d, Remastered on, at camera steps 0 to 3: the picture with the terrain off is
+  the fixture's at its zero cross (IoU 1.000, colour 0.00; Big 01 at step 2 0.06), every land pixel is the ground's
+  pixel to the bit, the kind's own pixels are the same with the terrain on and off, none off the screen, and of the
+  land one pixel in all shows as with the terrain off (Ravine 27, step 2). Six kinds end with exit 1 by the floor of
+  5000 land pixels alone (01, 13, 27, 28, Big 04, Big 06: they are smaller than Coast 28). Land pixels at steps 0 to
+  3: 01 613, 1098, 1602, 1173; 12 8232, 9741, 19023, 17149; 13 6217, 12923, 10306, 3399; 27 3610, 2503, 5017, 6368;
+  28 3876, 7050, 8933, 5755; 34 12325, 14328, 22522, 21526; 35 11584, 19617, 17516, 9451; 42 34873, 39428, 48995,
+  44779; Big 01 14867, 18672, 30262, 27495; Big 02 13016, 20103, 17014, 10505; Big 04 1697, 3286, 2767, 1345;
+  Big 06 7639, 10263, 6950, 4554. Scores and frames: `zig-out/local-test/ravines-1206/alone/`.
+- **On the maps** (the port's Game, Windows x64, the staged views mod, the 2003 sun; `run-tours.ps1`, `measure.py`
+  as the cliffs' of 2026-12-05): the first USSR mission at its three standing banks, tutorial 3 at three places and
+  the Kursk map (`Data/Maps/kursk.bzm`) at six, four camera steps each. A ravine is found by its own pixels in the
+  shot without shadows, units and rivers. First mission: Big 02 at steps 0 to 3 (its pixels as the picture 0.914 to
+  1.000), Big 06 at step 0. Tutorial 3: Big 01 at steps 0 to 3, Big 04 at 0, 2, 3. Kursk: 12 at steps 0 to 3, 01 at
+  0, 1, 3, 28 at 1 and 3, 34 at 0 and 1, 27 at 0; 13, 35 and 42 are not found there by this measure (why was not
+  looked into; the place's shots show faces among trees). Of the
+  found ravines' land, 195082 of 294228 pixels on the winter maps and 93368 of 114425 on Kursk are the pixel of the
+  ground alone, 209 and 51 the picture's painted land. In the one marked shot looked at (the first mission's bridge,
+  step 0) the rest lies under the trees and shrubs on the bank; it is not separated by code.
+- **Seen in the frames** (not measured): on the first mission the banks at the bridge stand as earth faces with the
+  snow running to their crest at all four steps, and from behind a bank is the snow ending at a rim. Alone on grass,
+  12 and 34 are rock faces, 13 and 35 dark earth walls, 27 a small bank, 42 a long face along a plateau; 28 carries
+  dark specks on its top; 01 is a patch of yellow and black grains and Big 04 a thin white outline with a strip of
+  sand, the two weakest. Big 01 and Big 06 have stray flecks beside the face.
+- **Not looked at:** the maintainer's judgement of the twelve (the review sheets above are from mocks, not the Game);
+  the winter top as the model's own snow (`D:/bk-v2/wravines/export_twin`) in the Game; damaged or burning ground on
+  a bank; the Map Editor's view of a standing ravine; every other map than the three toured; a turned sun; macOS and
+  Linux (the workflow does not lay the views mod, so CI shows nothing of this).
