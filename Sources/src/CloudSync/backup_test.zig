@@ -373,6 +373,145 @@ test "the merge preserves local GFX and adopts every other key" {
     try std.testing.expect(std.mem.indexOf(u8, merged, "Announcer") != null);
 }
 
+// The shape the game writes: one line, the keyed option list first, then
+// lists whose items carry no key.
+const binds_tail =
+    "<Binds><Powers><item Power=\"40\"><Control>MOUSE_AXIS_Z</Control></item></Powers>" ++
+    "<Sections><item><Name>game_mission</Name><Commands>" ++
+    "<item><Name>camera_turn</Name><Controls><item>.</item></Controls></item>" ++
+    "</Commands></item></Sections></Binds>" ++
+    "<Variables><item data=\"0\"><key>Remastered.SunTurn.Last</key></item></Variables></base>\r\n";
+
+test "the merge keeps the local GFX keys an older backup has never heard of" {
+    const gpa = std.testing.allocator;
+
+    // This machine runs a newer version: two display settings the backup's
+    // version did not have yet, and a key of its own outside GFX.
+    const local = "<?xml version=\"1.0\"?>\r\n<base><Options><Vars>" ++
+        "<item Order=\"1\"><Var>1024x768x32</Var><KeyName>GFX.Mode</KeyName></item>" ++
+        "<item Order=\"2\"><Var>1</Var><Default><Var>0</Var></Default><KeyName>GFX.Monitor</KeyName></item>" ++
+        "<item Order=\"3\"><Var>VSync</Var><KeyName>GFX.Present.Mode</KeyName></item>" ++
+        "<item Order=\"4\"><Var>ON</Var><KeyName>Local.Only</KeyName></item>" ++
+        "<item Order=\"5\"><Var>30</Var><KeyName>Sound.Volume</KeyName></item>" ++
+        "</Vars></Options>" ++ binds_tail;
+    const restored = "<?xml version=\"1.0\"?>\r\n<base><Options><Vars>" ++
+        "<item Order=\"9\"><Var>ON</Var><KeyName>Announcer</KeyName></item>" ++
+        "<item Order=\"1\"><Var>3840x2160x32</Var><KeyName>GFX.Mode</KeyName></item>" ++
+        "<item Order=\"5\"><Var>80</Var><KeyName>Sound.Volume</KeyName></item>" ++
+        "</Vars></Options>" ++ binds_tail;
+
+    const merged = try backup.mergeConfig(gpa, local, restored);
+    defer gpa.free(merged);
+
+    // The backup, byte for byte, but for two things: its GFX.Mode is the
+    // local one, and the two local-only GFX items stand behind its last
+    // keyed item — inside the option list, not among the binds or the
+    // variables, whose items have no key. The local key outside GFX is not
+    // carried over: every other key is the backup's to decide.
+    try std.testing.expectEqualStrings("<?xml version=\"1.0\"?>\r\n<base><Options><Vars>" ++
+        "<item Order=\"9\"><Var>ON</Var><KeyName>Announcer</KeyName></item>" ++
+        "<item Order=\"1\"><Var>1024x768x32</Var><KeyName>GFX.Mode</KeyName></item>" ++
+        "<item Order=\"5\"><Var>80</Var><KeyName>Sound.Volume</KeyName></item>" ++
+        "<item Order=\"2\"><Var>1</Var><Default><Var>0</Var></Default><KeyName>GFX.Monitor</KeyName></item>" ++
+        "<item Order=\"3\"><Var>VSync</Var><KeyName>GFX.Present.Mode</KeyName></item>" ++
+        "</Vars></Options>" ++ binds_tail, merged);
+
+    // Merged once, everything local is in: a second merge adds nothing.
+    const again = try backup.mergeConfig(gpa, local, merged);
+    defer gpa.free(again);
+    try std.testing.expectEqualStrings(merged, again);
+
+    // With no local-only GFX key the backup's own text is all there is.
+    const same_keys = try backup.mergeConfig(gpa, restored, restored);
+    defer gpa.free(same_keys);
+    try std.testing.expectEqualStrings(restored, same_keys);
+}
+
+test "added GFX items follow the backup's own layout and line ending" {
+    const gpa = std.testing.allocator;
+
+    // A file laid out by hand, one item a line. The backup's line ending is
+    // LF and the local file's CRLF, and the other way round below: what
+    // stands between two items is the backup's either way, and an item's
+    // own bytes are the local file's, as a substituted item's are.
+    const local_crlf = "<base><Options><Vars>\r\n" ++
+        "  <item><Var>1024x768x32</Var><KeyName>GFX.Mode</KeyName></item>\r\n" ++
+        "  <item>\r\n    <Var>1</Var>\r\n    <KeyName>GFX.Monitor</KeyName>\r\n  </item>\r\n" ++
+        "</Vars></Options></base>\r\n";
+    const restored_lf = "<base><Options><Vars>\n" ++
+        "\t<item><Var>3840x2160x32</Var><KeyName>GFX.Mode</KeyName></item>\n" ++
+        "\t<item><Var>80</Var><KeyName>Sound.Volume</KeyName></item>\n" ++
+        "</Vars></Options><Binds>\n\t<item><Name>camera_turn</Name></item>\n</Binds></base>\n";
+
+    const merged = try backup.mergeConfig(gpa, local_crlf, restored_lf);
+    defer gpa.free(merged);
+    try std.testing.expectEqualStrings("<base><Options><Vars>\n" ++
+        "\t<item><Var>1024x768x32</Var><KeyName>GFX.Mode</KeyName></item>\n" ++
+        "\t<item><Var>80</Var><KeyName>Sound.Volume</KeyName></item>\n" ++
+        "\t<item>\r\n    <Var>1</Var>\r\n    <KeyName>GFX.Monitor</KeyName>\r\n  </item>\n" ++
+        "</Vars></Options><Binds>\n\t<item><Name>camera_turn</Name></item>\n</Binds></base>\n", merged);
+
+    const local_lf = "<base><Options><Vars>\n" ++
+        "<item><Var>1</Var><KeyName>GFX.Monitor</KeyName></item>\n" ++
+        "<item><Var>VSync</Var><KeyName>GFX.Present.Mode</KeyName></item>\n" ++
+        "</Vars></Options></base>\n";
+    const restored_crlf = "<base><Options><Vars>\r\n" ++
+        "    <item><Var>80</Var><KeyName>Sound.Volume</KeyName></item>\r\n" ++
+        "</Vars></Options></base>\r\n";
+
+    const merged_crlf = try backup.mergeConfig(gpa, local_lf, restored_crlf);
+    defer gpa.free(merged_crlf);
+    try std.testing.expectEqualStrings("<base><Options><Vars>\r\n" ++
+        "    <item><Var>80</Var><KeyName>Sound.Volume</KeyName></item>\r\n" ++
+        "    <item><Var>1</Var><KeyName>GFX.Monitor</KeyName></item>\r\n" ++
+        "    <item><Var>VSync</Var><KeyName>GFX.Present.Mode</KeyName></item>\r\n" ++
+        "</Vars></Options></base>\r\n", merged_crlf);
+}
+
+test "a backup without a keyed item keeps the local GFX keys in its empty option list" {
+    const gpa = std.testing.allocator;
+
+    const local = "<base><Options><Vars>" ++
+        "<item><Var>1024x768x32</Var><KeyName>GFX.Mode</KeyName></item>" ++
+        "<item><Var>1</Var><KeyName>GFX.Monitor</KeyName></item>" ++
+        "<item><Var>30</Var><KeyName>Sound.Volume</KeyName></item>" ++
+        "</Vars></Options>" ++ binds_tail;
+    const gfx_items = "<item><Var>1024x768x32</Var><KeyName>GFX.Mode</KeyName></item>" ++
+        "<item><Var>1</Var><KeyName>GFX.Monitor</KeyName></item>";
+
+    // The empty list as an XML writer leaves it, closed in one tag (with or
+    // without a blank before the slash) or in two: it opens to take the
+    // items, and the keyless lists behind it get none.
+    const cases = [_][2][]const u8{
+        .{ "<base><Options><Vars/></Options>", "<base><Options><Vars>" ++ gfx_items ++ "</Vars></Options>" },
+        .{ "<base><Options><Vars /></Options>", "<base><Options><Vars>" ++ gfx_items ++ "</Vars></Options>" },
+        .{ "<base><Options><Vars></Vars></Options>", "<base><Options><Vars>" ++ gfx_items ++ "</Vars></Options>" },
+    };
+    inline for (cases) |case| {
+        const merged = try backup.mergeConfig(gpa, local, case[0] ++ binds_tail);
+        defer gpa.free(merged);
+        try std.testing.expectEqualStrings(case[1] ++ binds_tail, merged);
+    }
+
+    // With nothing to add, the empty list stays written as it was.
+    const untouched = try backup.mergeConfig(gpa, "<base><Options><Vars/></Options></base>", cases[0][0] ++ binds_tail);
+    defer gpa.free(untouched);
+    try std.testing.expectEqualStrings(cases[0][0] ++ binds_tail, untouched);
+
+    // A file with no option list at all — a foreign file beside the
+    // snapshots, an empty one — has no place for a key: it passes through.
+    for ([_][]const u8{ "hand-placed", "", "<base><Binds><item><Name>camera_turn</Name></item></Binds></base>" }) |foreign| {
+        const merged = try backup.mergeConfig(gpa, local, foreign);
+        defer gpa.free(merged);
+        try std.testing.expectEqualStrings(foreign, merged);
+    }
+
+    // And an absent local config adds nothing to anything.
+    const no_local = try backup.mergeConfig(gpa, "", restored_xml);
+    defer gpa.free(no_local);
+    try std.testing.expectEqualStrings(restored_xml, no_local);
+}
+
 /// A committed stage built by hand — the shape `stageRestore` writes.
 fn buildStage(
     gpa: std.mem.Allocator,
