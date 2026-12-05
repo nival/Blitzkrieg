@@ -1747,7 +1747,7 @@ bool STDCALL GraphicsEngineGpu::SetShadingEffect( int effect )
     // previous effect's filter.
     switch ( effect )
     {
-        case 1: case 3: case 14: case 100: case 111: case 400:
+        case 1: case 3: case 14: case 100: case 111: case 306: case 307: case 400:
             sampler_linear_ = false;
             break;
         case 2: case 4: case 5: case 8: case 9: case 10: case 12: case 15:
@@ -1803,6 +1803,15 @@ bool STDCALL GraphicsEngineGpu::FollowWindowSize()
     UpdateViewportMatrix( 0, 0, nWidth, nHeight, 0.0f, 1.0f );
     display_mode_ = { nWidth, nHeight, 32 };
     return true;
+}
+
+// The frame's ground for the land of the standing cliffs (renderer.zig
+// copyGround). Asked for inside a frame, after its clear.
+bool STDCALL GraphicsEngineGpu::CopyGround()
+{
+    if ( renderer_ == nullptr )
+        return false;
+    return gfxgpu_copy_ground( renderer_ ) == GFXGPU_OK;
 }
 
 // The frame as presented, overlay included: the renderer composes the next

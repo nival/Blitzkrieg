@@ -103,13 +103,18 @@ class CSpritesPackBuilder
 		// foot line, but no nearer than half a cell in front of the locked tiles
 		// (a ruin, whose rubble spreads over the ground before it).
 		int nFootDepth;
+		// The picture whose columns give that foot line, of pImage's size; none:
+		// pImage itself. A standing cliff's picture holds the land raised behind
+		// it, which has no depth of its own (the Game draws it as ground,
+		// land.hlsl): its foot is the wall's, the picture without that land.
+		CPtr<IImage> pFootImage;
 		
 		SPackParameter()
-			: pImage( 0 ), center( 0, 0 ), dwMinAlpha( 1 ), lockedTilesCenter( 0, 0 ), nFootDepth( 0 ) {}
+			: pImage( 0 ), center( 0, 0 ), dwMinAlpha( 1 ), lockedTilesCenter( 0, 0 ), nFootDepth( 0 ), pFootImage( 0 ) {}
 		SPackParameter( const CPtr<IImage> &rpImage, const CTPoint<int> &rCenter, DWORD _dwMinAlpha, const CArray2D<BYTE> &rLockedTiles, const CTPoint<int> &rLockedTilesCenter )
-			: pImage( rpImage ), center( rCenter ), dwMinAlpha( _dwMinAlpha ), lockedTiles( rLockedTiles ), lockedTilesCenter( rLockedTilesCenter ), nFootDepth( 0 ) {}
+			: pImage( rpImage ), center( rCenter ), dwMinAlpha( _dwMinAlpha ), lockedTiles( rLockedTiles ), lockedTilesCenter( rLockedTilesCenter ), nFootDepth( 0 ), pFootImage( 0 ) {}
 		SPackParameter( const SPackParameter &rPackParameter )
-			: pImage( rPackParameter.pImage ), center( rPackParameter.center ), dwMinAlpha( rPackParameter.dwMinAlpha ), lockedTiles( rPackParameter.lockedTiles ), lockedTilesCenter( rPackParameter.lockedTilesCenter ), nFootDepth( rPackParameter.nFootDepth ) {}
+			: pImage( rPackParameter.pImage ), center( rPackParameter.center ), dwMinAlpha( rPackParameter.dwMinAlpha ), lockedTiles( rPackParameter.lockedTiles ), lockedTilesCenter( rPackParameter.lockedTilesCenter ), nFootDepth( rPackParameter.nFootDepth ), pFootImage( rPackParameter.pFootImage ) {}
 		SPackParameter& operator=( const SPackParameter &rPackParameter )
 		{
 			if( &rPackParameter != this )
@@ -120,6 +125,7 @@ class CSpritesPackBuilder
 				lockedTiles = rPackParameter.lockedTiles;
 				lockedTilesCenter = rPackParameter.lockedTilesCenter;
 				nFootDepth = rPackParameter.nFootDepth;
+				pFootImage = rPackParameter.pFootImage;
 			}
 			return *this;
 		}

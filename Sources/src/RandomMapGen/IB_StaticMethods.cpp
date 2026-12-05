@@ -627,17 +627,19 @@ IImage* CSpritesPackBuilder::Pack( SSpritesPack *pSpritesPack, const CPackParame
 			// half rows above the zero cross, and no column further up than a
 			// neighbour's foot and half the way to it: a wall's base recedes one
 			// row in two columns, so what rises faster is an eave or a beam that
-			// hangs over and has no foot of its own.
+			// hangs over and has no foot of its own. The line is read off
+			// pFootImage where the parameter has one.
 			std::vector<int> foot;
 			if ( packParameterIterator->nFootDepth != 0 )
 			{
+				CUnsafeImageAccessor footAccessor = packParameterIterator->pFootImage != 0 ? packParameterIterator->pFootImage : packParameterIterator->pImage;
 				const int nSizeX = packParameterIterator->pImage->GetSizeX();
 				foot.assign( nSizeX, FOOT_NONE );
 				for ( int nXIndex = 0; nXIndex < nSizeX; ++nXIndex )
 				{
 					for ( int nYIndex = ( packParameterIterator->pImage->GetSizeY() - 1 ); nYIndex >= 0; --nYIndex )
 					{
-						if ( imageAccessor[nYIndex][nXIndex].a >= packParameterIterator->dwMinAlpha )
+						if ( footAccessor[nYIndex][nXIndex].a >= packParameterIterator->dwMinAlpha )
 						{
 							foot[nXIndex] = 2 * ( spritesListIterator->center.y - nYIndex );
 							break;

@@ -73,10 +73,12 @@ CVec2 Origin2DPosition( const SGroundCamera &camera, const CVec2 &vOrigin );
 // a failed compose leaves nothing behind (MFC wrote the sprite half first).
 // nFootDepth is CSpritesPackBuilder::SPackParameter's: where the picture's
 // squares take their depth from (0: the locked tiles, as the export did).
+// szFootPicture, where given, is a picture of the sprite's size whose columns
+// give the foot line in place of the sprite's own (SPackParameter::pFootImage).
 bool ComposeSingleObjectPack( const SExportContext &context, const NImageExport::SGamma &gamma, EGFXPixelFormat lowFormat,
                               const std::string &szSprite, const std::string &szShadow, const std::string &szName,
                               const CVec2 &zeroPos, const CArray2D<BYTE> &pass, const CVec2 &vLockedTilesCenter, SExportOutcome &outcome,
-                              int nFootDepth = 0 );
+                              int nFootDepth = 0, const std::string &szFootPicture = std::string() );
 
 // The noise ("g") picture of a damaged or destroyed building
 // (CBuildingTreeRootItem::ComposeAnimations): the noise picture with its alpha

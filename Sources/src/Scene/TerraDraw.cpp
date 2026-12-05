@@ -83,22 +83,28 @@ bool CTerrain::Draw( ICamera *pCamera )
 		
 	return true;
 }
-bool CTerrain::DrawVectorObjects()
+bool CTerrain::DrawVectorObjects( bool bRoads, bool bRivers )
 {
 	pGFX->SetDepthBufferMode( GFXDB_NONE );
 	pGFX->SetWorldTransforms( 0, &MONE, 1 );
-	pGFX->SetShadingEffect( 8 );
-	for ( int i = 0; i != roads.size(); ++i )
-		roads[i].DrawBorder( pGFX );
-	pGFX->SetShadingEffect( 8 );
-	for ( int i = 0; i != roads.size(); ++i )
-		roads[i].DrawCenter( pGFX );
-	pGFX->SetShadingEffect( 8 );
-	for ( int i = 0; i != rivers.size(); ++i )
-		rivers[i].DrawBase( pGFX );
-	pGFX->SetShadingEffect( 303 );
-	for ( int i = 0; i != rivers.size(); ++i )
-		rivers[i].DrawWater( pGFX );
+	if ( bRoads )
+	{
+		pGFX->SetShadingEffect( 8 );
+		for ( int i = 0; i != roads.size(); ++i )
+			roads[i].DrawBorder( pGFX );
+		pGFX->SetShadingEffect( 8 );
+		for ( int i = 0; i != roads.size(); ++i )
+			roads[i].DrawCenter( pGFX );
+	}
+	if ( bRivers )
+	{
+		pGFX->SetShadingEffect( 8 );
+		for ( int i = 0; i != rivers.size(); ++i )
+			rivers[i].DrawBase( pGFX );
+		pGFX->SetShadingEffect( 303 );
+		for ( int i = 0; i != rivers.size(); ++i )
+			rivers[i].DrawWater( pGFX );
+	}
 	pGFX->SetShadingEffect( 304 );
 	pGFX->SetDepthBufferMode( GFXDB_USE_Z );
 	return true;

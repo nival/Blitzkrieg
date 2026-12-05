@@ -94,6 +94,7 @@ public:
     int STDCALL GetNumPassedPrimitives() const override;
     bool STDCALL SetShadingEffect( int nEffect ) override;
     bool STDCALL SetOverlay( void (*pfnOverlay)( void *pUser, void *pCommandBuffer, void *pTarget, unsigned int nWidth, unsigned int nHeight ), void *pUser ) override;
+    bool STDCALL CopyGround() override;
     bool STDCALL GetGpuDevice( void **ppDevice, unsigned int *pnFormat ) override;
     bool STDCALL FollowWindowSize() override;
     bool STDCALL CaptureNextFrame( bool bCapture ) override;

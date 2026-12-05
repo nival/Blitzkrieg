@@ -26,6 +26,58 @@
     "uniform_buffer_count": 2
   },
   {
+    "effect": "land",
+    "name": "Land",
+    "stage": "fragment",
+    "source": "land.hlsl",
+    "entry": "ps_land",
+    "defines": [],
+    "required_vertex_mask": 0,
+    "sampler_count": 3,
+    "storage_texture_count": 0,
+    "storage_buffer_count": 0,
+    "uniform_buffer_count": 2
+  },
+  {
+    "effect": "land",
+    "name": "Land",
+    "stage": "vertex",
+    "source": "textured.hlsl",
+    "entry": "vs_textured",
+    "defines": [],
+    "required_vertex_mask": 35,
+    "sampler_count": 3,
+    "storage_texture_count": 0,
+    "storage_buffer_count": 0,
+    "uniform_buffer_count": 2
+  },
+  {
+    "effect": "land_ground",
+    "name": "LandGround",
+    "stage": "fragment",
+    "source": "land.hlsl",
+    "entry": "ps_land_ground",
+    "defines": [],
+    "required_vertex_mask": 0,
+    "sampler_count": 3,
+    "storage_texture_count": 0,
+    "storage_buffer_count": 0,
+    "uniform_buffer_count": 2
+  },
+  {
+    "effect": "land_ground",
+    "name": "LandGround",
+    "stage": "vertex",
+    "source": "textured.hlsl",
+    "entry": "vs_textured",
+    "defines": [],
+    "required_vertex_mask": 35,
+    "sampler_count": 3,
+    "storage_texture_count": 0,
+    "storage_buffer_count": 0,
+    "uniform_buffer_count": 2
+  },
+  {
     "effect": "lighting",
     "name": "Lighting",
     "stage": "fragment",

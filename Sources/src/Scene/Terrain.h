@@ -48,7 +48,9 @@ interface ITerrain : public IRefCount
 	virtual int STDCALL GetPatchesY() const = 0;
 	virtual float STDCALL GetHeight( const CVec2 &vPos ) = 0;
 	virtual bool STDCALL Draw( interface ICamera *pCamera ) = 0;
-	virtual bool STDCALL DrawVectorObjects() = 0;
+	// The roads, then the rivers; each where asked. The Scene keeps the frame's
+	// ground between the two (IGFX::CopyGround).
+	virtual bool STDCALL DrawVectorObjects( bool bRoads, bool bRivers ) = 0;
 	virtual bool STDCALL DrawMarkers() = 0;
 	virtual void STDCALL DrawBorder( DWORD dwColor, int nTiles, bool bUseFog ) = 0;
 	virtual bool STDCALL DrawWarFog() = 0;

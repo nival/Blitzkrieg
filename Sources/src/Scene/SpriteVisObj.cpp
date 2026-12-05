@@ -19,9 +19,36 @@ CSpriteVisObj::CSpriteVisObj()
 	info2.specular = 0xff000000; 
 	nNextIdle = 0;
 }
+// The twin of a standing cliff's picture (SBasicSpriteInfo::pLandTexture),
+// named as the picture's pack with `t` after it. Its codes are whole in the
+// atlas of full colours alone, so that one is taken whatever quality the
+// picture itself is shown at. The storage is asked first whether it holds
+// one: nearly no picture has a twin, and the texture manager is not to look
+// for each through its qualities.
+// g_bLandTwinSeen: some picture has had one since the Game started, so
+// CScene::Draw keeps the frame's ground for them.
+bool g_bLandTwinSeen = false;
+static IGFXTexture* FindLandTwin( IGFXTexture *pTexture )
+{
+	if ( pTexture == 0 )
+		return 0;
+	const std::string szName = pTexture->GetSharedResourceName();
+	const std::string::size_type nSlash = szName.find_last_of( "\\/" );
+	const std::string::size_type nQuality = szName.rfind( '_' );
+	if ( nSlash == std::string::npos || nSlash == 0 || nQuality == std::string::npos || nQuality < nSlash || szName.size() - nQuality != 6 )
+		return 0;
+	const std::string szTwin = szName.substr( 0, nQuality ) + "t_h.dds";
+	if ( !GetSingleton<IDataStorage>()->IsStreamExist( szTwin.c_str() ) )
+		return 0;
+	IGFXTexture *pTwin = GetSingleton<ITextureManager>()->GetTexture( szTwin.c_str() );
+	if ( pTwin != 0 )
+		g_bLandTwinSeen = true;
+	return pTwin;
+}
 bool CSpriteVisObj::Init( IGFXTexture *_pTexture, ISpriteAnimation *_pAnimation ) 
 { 
 	pTexture = _pTexture; 
+	pLand = FindLandTwin( pTexture );
 	pAnim = _pAnimation; 
 	if ( dwIdleData == 0 ) 
 		dwIdleData = PackDWORD( GetGlobalVar("Scene.InfantryIdle.Interval", 10000), GetGlobalVar("Scene.InfantryIdle.Random", 5000) );
@@ -40,6 +67,7 @@ void CSpriteVisObj::RetrieveSpriteInfo()
 		info.rect = pSprite->rect;
 		info.pos = GetPos();
 		info.pTexture = pTexture;
+		info.pLandTexture = pLand;
 		info.fDepthLeft = pSprite->fDepthLeft;
 		info.fDepthRight = pSprite->fDepthRight;
 	}
@@ -49,6 +77,7 @@ void CSpriteVisObj::RetrieveSpriteInfo()
 		info2.pSprite = pSprite;
 		info2.pos = GetPos();
 		info2.pTexture = pTexture;
+		info2.pLandTexture = pLand;
 	}
 }
 // The Remastered camera turn lays an object's 2003 shadow sprite on the
@@ -559,10 +588,13 @@ int CSpriteVisObj::operator&( IStructureSaver &ss )
 	saver.Add( 22, &nNextIdle );
 	if ( saver.IsReading() )
 	{
+		pLand = FindLandTwin( pTexture );
 		info.pos = GetPos();
 		info.pTexture = pTexture;
+		info.pLandTexture = pLand;
 		info2.pos = GetPos();
 		info2.pTexture = pTexture;
+		info2.pLandTexture = pLand;
 		if ( dwIdleData == 0 ) 
 			dwIdleData = PackDWORD( GetGlobalVar("Scene.InfantryIdle.Interval", 10000), GetGlobalVar("Scene.InfantryIdle.Random", 5000) );
 	}

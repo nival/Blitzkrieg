@@ -116,6 +116,11 @@ struct SBasicSpriteInfo
 	CVec3 pos;														// position in 3D space
 	DWORD color, specular;								// color(/w alpha) and specular(/w fog)
 	interface IGFXTexture *pTexture;			// sprite's texture
+	// The twin of a standing cliff's picture (the Remastered views, bk-views
+	// kit's pack `<state>t`): the same pixels in the same atlas, saying where
+	// the picture shows land raised behind the cliff. Drawn with it (shading
+	// effects 306 and 307), that land shows the frame's own ground.
+	interface IGFXTexture *pLandTexture;
 	CVec3 relpos;													// relative screen position (one frame valid only!!!)
 	DWORD dwCheckFlags;										// screen check flags (low WORD) and priority (high WORD)
 	// How the Remastered camera turn (Main/CameraTurn.h) draws the 2003 picture:
@@ -136,7 +141,7 @@ struct SBasicSpriteInfo
 	CVec3 vCastBase, vCastAlong;
 	float fCast[4];
 	CVec2 vCastOrigin;
-	SBasicSpriteInfo( EType _type ) : type( _type ), pTexture( 0 ), dwCheckFlags( 0 ), nFlatTurn( 0 ), bMirror( false ), bCast( false ),
+	SBasicSpriteInfo( EType _type ) : type( _type ), pTexture( 0 ), pLandTexture( 0 ), dwCheckFlags( 0 ), nFlatTurn( 0 ), bMirror( false ), bCast( false ),
 		vCastBase( VNULL3 ), vCastAlong( VNULL3 ), vCastOrigin( VNULL2 ) { fCast[0] = fCast[3] = 1.0f; fCast[1] = fCast[2] = 0; }
 	// Where a screen point goes under the cast (bCast).
 	void CastPoint( float *pfX, float *pfY ) const

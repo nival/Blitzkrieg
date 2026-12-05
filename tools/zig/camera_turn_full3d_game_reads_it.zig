@@ -543,6 +543,142 @@ test "kit views are what the Game draws at every step: each turn's fixture pictu
     }
 }
 
+/// The cliff the land test stands (`camera-turn-land-game-reads-it`), alone on
+/// road3d by its kit views (tools/zig/fixtures/bk-views/kit-objects): Coast
+/// 28, a sand cliff with land raised behind its crest. Its turns are its
+/// model's own views (`bk-views kit --own-turns`), each with a twin
+/// (`1_<turn>_t.png`) that says which of the picture's pixels are that land
+/// (red 16 of 31) and where the land has the cliff's wall behind it (24).
+const land_cliff = Object{ .name = "Coast28", .folder = "Data/Objects/TerraObjects/Common/Summer/Coast/28", .mod_dir = "objects/TerraObjects/Common/Summer/Coast" };
+const kit_objects_dir = "tools/zig/fixtures/bk-views/kit-objects";
+/// MC_SHOW_OBJECTS (GameTT/iMission.h), a `msg=` as `show_terrain`.
+const show_objects = "2097154";
+/// The passes off in every shot of the land test: the shadows too, which fall
+/// on the land as on the ground and are in no shot of the ground alone.
+const land_passes_off = "shadows,effects,noise,warfog,border,haze,grid";
+/// The cliff's own pixels are the same with the terrain on and off, a
+/// rounding step apart at most, in this share of them.
+const min_own_share: f64 = 0.999;
+/// The fixture's painted land is not the terrain's grass: a land pixel that
+/// shows the same with the terrain on and off is a chance.
+const max_painted_share: f64 = 0.02;
+/// A turn's picture shows at least this much land (28's four show 7311 to
+/// 18715 pixels of it).
+const min_land_pixels: usize = 5000;
+
+test "a standing cliff's land is the ground the Game has drawn: at every step its pixels are the terrain's, the cliff's own its picture's" {
+    const io = testing.io;
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+
+    const game = (try game_views.envValue(allocator, "BK_VIEWS_GAME")) orelse {
+        std.debug.print("BK_VIEWS_GAME is not set: run zig build camera-turn-land-game-reads-it\n", .{});
+        return error.MissingGame;
+    };
+    const tool = (try game_views.envValue(allocator, "BK_VIEWS_TOOL")) orelse return error.MissingTool;
+    const cwd = std.Io.Dir.cwd();
+    const root_rel = "zig-out/local-test/camera-turn/land";
+    const root = try std.fs.path.join(allocator, &.{ try std.process.currentPathAlloc(io, allocator), root_rel });
+    cwd.deleteTree(io, root_rel) catch {};
+    const data = try std.fs.path.join(allocator, &.{ root, "mods", turn.mod_name, "data" });
+    const map = try writeStandingMod(io, allocator, data, "Data/Maps/road3d.xml");
+    const under = land_cliff.folder["Data/Objects/".len..];
+    const kit_dir = try std.fmt.allocPrint(allocator, "{s}/{s}", .{ kit_objects_dir, under });
+    // `side` draws no turns of a terra object: its turns are its kit views alone.
+    try game_views.runTool(io, allocator, tool, &.{ "kit", kit_dir, land_cliff.folder, "--own-turns", try std.fs.path.join(allocator, &.{ data, "objects", std.fs.path.dirname(under).? }) });
+
+    // The cliff's zero cross 240, -200 AI units from the point the shots look
+    // at (a multiple of 4, so it falls on a whole pixel).
+    const d = [2]i32{ 240, -200 };
+    try control.writeMap(io, allocator, data, "land.xml", map, try std.fmt.allocPrint(allocator, "<item Direction=\"0\" Player=\"-1\" ScriptID=\"-1\" HP=\"1\" FrameIndex=\"-1\"><Name>{s}</Name>" ++
+        "<Position x=\"{d}\" y=\"{d}\" z=\"0\"/><Link LinkID=\"1\" Intention=\"0\" LinkWith=\"0\"/></item>", .{ land_cliff.name, shadow_middle_ai + d[0], shadow_middle_ai + d[1] }));
+    const place = [2]i32{ turn.centre[0] + @divExact(d[0] + d[1], 2), turn.centre[1] + @divExact(d[0] - d[1], 4) };
+
+    // One run of the Game, three shots a camera step: the scene; the ground
+    // alone (the objects off); the objects alone (the terrain off: nothing is
+    // kept of a ground that is not drawn, and the cliff shows its whole
+    // picture, the painted land too).
+    try sunOption(io, allocator, game, root);
+    var schedule: std.ArrayList(u8) = .empty;
+    try schedule.print(allocator, "g1000:hover=1000x400,g10:camera={d}x{d}", .{ shadow_look, shadow_look });
+    for (0..4) |k| {
+        if (k != 0) try schedule.appendSlice(allocator, ",g10:hover=1000x400,g10:key=COMMA");
+        try schedule.print(allocator, ",g{d}:shot,g10:msg=" ++ show_objects ++ ",g{d}:shot,g10:msg=" ++ show_objects ++ ",g10:msg=" ++ show_terrain ++ ",g{d}:shot,g10:msg=" ++ show_terrain, .{ 1500 + k, 700 + k, 900 + k });
+    }
+    try schedule.appendSlice(allocator, ",g200:exit");
+    const run = try control.runScheduleWith(io, allocator, game, root, turn.mod_name, "land", "land.xml", schedule.items, land_passes_off, .{ .user = "on" });
+
+    var failed = false;
+    var report: std.ArrayList(u8) = .empty;
+    try report.appendSlice(allocator, "step: the turn's picture with the terrain off, IoU / colour at offset; land pixels, of them the ground's, shown as with the terrain off (the painted land), with the wall behind; the cliff's own pixels, of them as with the terrain off; pixels off the screen\n");
+    var hiding_all: usize = 0;
+    var open_all: usize = 0;
+    for (0..4) |k| {
+        const scene = try control.readShot(io, allocator, run.user, try std.fmt.allocPrint(allocator, "g{d}", .{1500 + k}), root, try std.fmt.allocPrint(allocator, "scene-step{d}", .{k}));
+        const ground = try control.readShot(io, allocator, run.user, try std.fmt.allocPrint(allocator, "g{d}", .{700 + k}), root, try std.fmt.allocPrint(allocator, "ground-step{d}", .{k}));
+        const alone = try control.readShot(io, allocator, run.user, try std.fmt.allocPrint(allocator, "g{d}", .{900 + k}), root, try std.fmt.allocPrint(allocator, "alone-step{d}", .{k}));
+        // A rock has no facing: step k shows turn k under light index k (the sun where 2003 had it).
+        const view = try kitView(io, allocator, kit_dir, "1", k, k, "l");
+        const twin = try views.readRgbaPng(allocator, try cwd.readFileAlloc(io, try std.fmt.allocPrint(allocator, "{s}/1_{d}_t.png", .{ kit_dir, k }), allocator, .limited(64 << 20)));
+        try testing.expectEqual(view.image.width, twin.width);
+        try testing.expectEqual(view.image.height, twin.height);
+        // Where the picture stands: by its outline with the terrain off.
+        const where = turn.turnScreen(place, k);
+        const own = game_views.score(alone, view, where);
+
+        var land: usize = 0;
+        var land_ground: usize = 0;
+        var land_painted: usize = 0;
+        var hiding: usize = 0;
+        var rock: usize = 0;
+        var rock_same: usize = 0;
+        var off: usize = 0;
+        for (twin.pixels, 0..) |t, i| {
+            if (t[3] < 128) continue;
+            const sx = where[0] + own.dx - view.anchor[0] + @as(i32, @intCast(i % twin.width));
+            const sy = where[1] + own.dy - view.anchor[1] + @as(i32, @intCast(i / twin.width));
+            if (sx < 0 or sy < 0 or sx >= turn.width or sy >= turn.height) {
+                off += 1;
+                continue;
+            }
+            const byte: usize = @intCast((sy * turn.width + sx) * 4);
+            const s = scene[byte..][0..3];
+            const o = alone[byte..][0..3];
+            // The twin's red in five bits: 16 of 31 is 132 of 255, 24 is 197.
+            if (t[0] >= 128) {
+                land += 1;
+                if (t[0] >= 165) hiding += 1;
+                if (std.mem.eql(u8, s, ground[byte..][0..3])) land_ground += 1;
+                if (std.mem.eql(u8, s, o)) land_painted += 1;
+            } else {
+                rock += 1;
+                var same = true;
+                for (s, o) |a, b| {
+                    if (@abs(@as(i32, a) - @as(i32, b)) > 1) same = false;
+                }
+                if (same) rock_same += 1;
+            }
+        }
+        hiding_all += hiding;
+        open_all += land - hiding;
+        try report.print(allocator, "{d}: {d:.3} / {d:.2} at {d},{d}; {d}, {d}, {d}, {d}; {d}, {d}; {d}\n", .{ k, own.iou, own.colour, own.dx, own.dy, land, land_ground, land_painted, hiding, rock, rock_same, off });
+        if (own.iou < min_iou or own.colour > max_colour or @abs(own.dx) > 1 or @abs(own.dy) > 1) failed = true;
+        // Every land pixel is the ground's pixel, to the bit.
+        if (off != 0 or land < min_land_pixels or land_ground != land) failed = true;
+        if (@as(f64, @floatFromInt(land_painted)) > max_painted_share * @as(f64, @floatFromInt(land))) failed = true;
+        if (@as(f64, @floatFromInt(rock_same)) < min_own_share * @as(f64, @floatFromInt(rock))) failed = true;
+    }
+    // Both kinds of land are in the four pictures: land that hides nothing,
+    // drawn before anything stands on the ground, and land with the wall behind.
+    if (hiding_all == 0 or open_all == 0) failed = true;
+    try cwd.writeFile(io, .{ .sub_path = try std.fs.path.join(allocator, &.{ root, "scores.txt" }), .data = report.items });
+    if (failed) {
+        std.debug.print("{s}a standing cliff's land is not the ground the Game has drawn, or its own pixels are not its picture's (every land pixel the ground's to the bit, at most {d} of them as the painted land, {d} of its own pixels as with the terrain off; the picture with the terrain off IoU floor {d}, colour ceiling {d}, within a pixel); the frames are in {s}\n", .{ report.items, max_painted_share, min_own_share, min_iou, max_colour, root });
+        return error.DrawnWrong;
+    }
+}
+
 /// The house the sun tests stand, by its kit views: E_House01_1, which has
 /// every turn under every light and a shadow of its own for each.
 const sun_house = Object{ .name = "E_House01_1", .folder = "Data/Buildings/europe/summer/e_house01_1", .mod_dir = "buildings/europe/summer" };
