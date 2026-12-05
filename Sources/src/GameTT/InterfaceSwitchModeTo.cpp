@@ -45,6 +45,7 @@ bool CInterfaceSwitchModeTo::Create(	const std::string &szDesiredModName,
 	pUIScreen = CreateObject<IUIScreen>( UI_SCREEN );
 
 	bModExists = false;
+	bKeepMod = false;
 	bool bVersionMismatch = false;
 	std::string szLocalMODVersion = "";
 	std::string szLocalMODName = "";
@@ -52,6 +53,14 @@ bool CInterfaceSwitchModeTo::Create(	const std::string &szDesiredModName,
 	if ( szDesiredModName == "" )								// default game (no mod)
 	{
 		bModExists = true;
+		// A mod of views alone (mod.xml Overlay, CICChangeMOD::Exec) is the
+		// default game with other pictures: there is nothing to switch, nothing
+		// to ask, and OnOk leaves the mod where it is.
+		if ( GetGlobalVar( "MOD.Overlay", 0 ) == 1 )
+		{
+			bKeepMod = true;
+			return true;
+		}
 	}
 	else
 	{
@@ -150,7 +159,8 @@ bool CInterfaceSwitchModeTo::Create(	const std::string &szDesiredModName,
 void CInterfaceSwitchModeTo::OnOk()
 {
 	IMainLoop * pML = GetSingleton<IMainLoop>();
-	pML->Command( MAIN_COMMAND_CHANGE_MOD, szDirName.c_str() );
+	if ( !bKeepMod )
+		pML->Command( MAIN_COMMAND_CHANGE_MOD, szDirName.c_str() );
 	pML->Command( nCommandOnOk, szCommandParams.c_str() );
 	SFromUINotification notification( EUTMN_SWITCH_MOD_OK, 0 );
 	GetSingleton<IMPToUICommandManager>()->AddNotificationFromUI( notification );

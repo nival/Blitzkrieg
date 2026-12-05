@@ -360,6 +360,7 @@ void ClearMOD()
 	GetSingleton<IDataStorage>()->RemoveStorage( "MOD" );
 	NTextLayers::SetMod( 0 );
 	RemoveGlobalVar( "MOD.Active" );
+	RemoveGlobalVar( "MOD.Overlay" );
 	RemoveGlobalVar( "MOD.Name" );
 	RemoveGlobalVar( "MOD.Folder" );
 	RemoveGlobalVar( "MOD.Version" );
@@ -451,12 +452,23 @@ void CICChangeMOD::Exec( IMainLoop *pML )
 			GetSingleton<IDataStorage>()->AddStorage( pMOD, "MOD" );
 			NTextLayers::SetMod( pMOD );
 			std::string szMODName = "MyMOD", szMODVersion = "1.0";
+			// Overlay: the mod adds pictures and changes no rule, no unit and no
+			// map of the stock game (the Remastered views). It is still the stock
+			// game that is played, so where the stock game is asked for - New
+			// game, a stock mission, chapter, campaign or replay - such a mod
+			// stays (CUINewGameState, CInterfaceSwitchModeTo::Create).
+			int nOverlay = 0;
 			{
 				CTreeAccessor saver = CreateDataTreeSaver( pStream, IDataTree::READ );
 				saver.Add( "MODName", &szMODName );
 				saver.Add( "MODVersion", &szMODVersion );
+				saver.Add( "Overlay", &nOverlay );
 			}
 			SetGlobalVar( "MOD.Active", 1 );
+			if ( nOverlay != 0 )
+				SetGlobalVar( "MOD.Overlay", 1 );
+			else
+				RemoveGlobalVar( "MOD.Overlay" );
 			SetGlobalVar( "MOD.Name", szMODName.c_str() );
 			// The folder under mods\, for the UI to find layouts restyled for it.
 			SetGlobalVar( "MOD.Folder", szMOD.c_str() );
