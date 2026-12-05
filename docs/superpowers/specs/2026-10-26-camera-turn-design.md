@@ -2513,3 +2513,26 @@ not correct."
   alpha, which the renderer multiplies into the colour; 28's cap and 11 carry the same to a lesser degree). The raised
   land is a smooth green lobe behind a crest and a dome from behind. 24's low end lies in pieces.
 - **Not looked at:** the low banks at other sun turns; winter and spring maps; the Map Editor; macOS and Linux.
+
+## The cliffs' land takes the terrain's grass (2026-12-05)
+
+The maintainer on the seventeen standing cliffs: the grass on the raised land too smooth and one colour, not like the
+grass patches of the terrain; the black too black; the cliffs could be lighter.
+
+- **Grass.** The land raised behind a crest carries the Game's own Dark Grass tiles (the kind that lies around most
+  cliffs of tutorial 2), laid from three sides so the slope does not draw them into streaks down the land, and scaled
+  channel by channel until the tiles lit as level ground under the cliffs' light have the terrain grass's mean; dry
+  grass is toned with them, the scale coming in over a tenth of (green - red) / (green + red), or grass and stone met
+  in a seam (the cliffs' `cliff_drop.py`, outside the repo; `cap=own` and `grass=none` leave a texture as it is).
+- **Light.** The cliffs take three times the sky light; on cliff 28 a shaded step's share of near-black pixels went
+  from 11 % to under 1 %.
+- **Grain.** The views render without the denoiser and with 64 samples: the denoiser smoothed the grass tiles on the
+  land, as it had smeared the bunkers' grass in round 7.
+- **Gone with the rebuilt views:** the texture's alpha fault (18 near black at steps 2 and 3, 28's cap and 11 to a
+  lesser degree: the corrected texture is saved opaque) and the smooth green lobe of the land. Still weak: 24's low
+  end lies in pieces; 05, 15, 23 as noted above.
+- **Seen** (the port's Game, Windows x64, tutorial 2, sun turn 0, four camera steps, the eight places of 2026-12-04:
+  1550, 1960 and 300, 1750 and 4300, 2300 and 4300, 3300 and 900, 1440 and 5050, 2500 and 4650, 3450 and 4650, 1850):
+  where the 2026-12-04 views were near black the rebuilt ones show the lit face and the grass-grained land; the
+  frames and the change pairs stand in `zig-out/local-test/t2-1205/`.
+- **Not looked at:** winter and spring maps; the Map Editor; macOS and Linux.
