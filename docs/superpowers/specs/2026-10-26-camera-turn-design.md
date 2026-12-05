@@ -2699,3 +2699,35 @@ is the winter asphalt bridge along x (`W_AsphaltBridge_01`), a begin, a line and
   sun, where the shadow's span is the own one); the Map Editor's view of a turned bridge; a save made by a Game from
   before this change at a turned step (its fields are read as before); the bridges of the random missions' patches;
   macOS and Linux, by CI.
+
+## A fence built in a turned view casts its shadow where it stands (2026-12-06)
+
+The automated review (Codex) of pull requests 11 and 12, on `CMOObject::ApplyCameraTurn`: a fence segment made during
+play while the view is turned gets the base of its cast shadow before it is placed.
+
+- **Cause.** Under a light index other than 0 a fence segment's shadow is the shadow its picture casts
+  (`ISpriteVisObj::SetGroundCast`, "Tutorial 5 by hand" above), thrown from a base line of the world: the middle line
+  of the segment's footprint. `CMOObject::Create` turns the segment (`ApplyCameraTurn`) and the world places it only
+  then (`SetPlacement`), and `CWorldClient::Update` turns the objects again only when the view changes. The base of a
+  segment made at a turned step was therefore taken from the map's origin: the shadow of a wire fence that engineers
+  build lay some 300 pixels from the fence until the next turn of the camera or the sun. A map's own fences are
+  turned once more after they are placed (the first `Update` of a mission whose view is not the 2003 one, and the
+  first after a load: `nCameraTurn` starts at 0 and is -1 after a load), so they did not show it; that is from the
+  code and from the sun tier's fence, not from a run of a mission started under a turned sun.
+- **Fix** (`CMOObject::PlaceFenceCast`, `Sources/src/Common/MOObject.cpp`). The base is set by a function of its own,
+  called at the turn as before and again whenever the segment is placed (`SetPlacement`, `AIUpdatePlacement`).
+- **Tier.** `zig build camera-turn-fence-cast-game-reads-it` (`tools/zig/camera_turn_sun_game_reads_it.zig`): on
+  road3d with Remastered on at camera step 1 an engineering truck is selected and ordered to build five tiles of wire
+  fence (the order and two clicks of the right button, as a player gives them); after 60 s of game time the truck is
+  sent off and let go, and the scene is shot without units, without shadows too and without the ground too; then the
+  camera is turned four times, which lays every shadow anew, and the three shots are taken again. In a box of 60
+  pixels about the fence's line: 449 fence pixels in both; shadow pixels (darker than four fifths of the shot without
+  shadows) right after the build 156, after the circle 156, 156 of them the same (IoU 1.000). Without the fix: 0 right
+  after the build, 156 after the circle (IoU 0.000), and the frame shows the shadow of the five segments in the grass
+  far below the fence.
+- **Tiers run** (Windows x64, debug, the tests' own programs on the staged Game): the new tier pass, 103 s;
+  `camera-turn-sun-game-reads-it` (a map's VillageFence under the turned light among it) pass, 406 s;
+  `camera-turn-world-game-reads-it` (fences at every step) pass, 234 s.
+- **Not looked at:** a fence built under a turned sun at camera step 0 (the same light index rule; the tier runs the
+  2003 sun); a segment whose picture changes as it is damaged; a save made right after the build, loaded (a load turns every object anew, by the code); other
+  fences than the wire fence built in play (none is); macOS and Linux, by CI.

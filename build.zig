@@ -3612,6 +3612,18 @@ pub fn build(b: *std.Build) void {
     sun_game_step.dependOn(&sun_game_tests.step);
     if (test_mode == .run) sun_game_step.dependOn(&sun_game_run.step);
 
+    // A fence built during play at a turned camera step (the same file): its
+    // cast shadow right after the build against the one a circle of turns lays.
+    const fence_cast_tests = b.addTest(.{ .root_module = sun_game_module, .filters = &.{"a fence built at a turned camera step"} });
+    const fence_cast_run = b.addRunArtifact(fence_cast_tests);
+    fence_cast_run.setCwd(b.path("."));
+    fence_cast_run.setEnvironmentVariable("BK_VIEWS_GAME", rootPath(b, b.fmt("{s}/{s}", .{ stage_root, stage_game_name })));
+    fence_cast_run.has_side_effects = true;
+    fence_cast_run.step.dependOn(install_game_step);
+    const fence_cast_step = b.step("camera-turn-fence-cast-game-reads-it", "Have an engineering truck's crew build a wire fence on the real Game with Remastered on while the camera stands at step 1, and measure that the shadow the fence casts right after the build is the one it casts after a full circle of turns");
+    fence_cast_step.dependOn(&fence_cast_tests.step);
+    if (test_mode == .run) fence_cast_step.dependOn(&fence_cast_run.step);
+
     // The turn preload (M006 round 2,
     // tools/zig/camera_turn_preload_game_reads_it.zig): a turn on the second
     // tutorial's map, its time and its frames against the turn drawn whole.

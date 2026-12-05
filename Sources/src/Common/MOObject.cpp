@@ -203,6 +203,36 @@ void CMOObject::ShiftShadow( const CVec3 &vShift )
 	if ( !pScene->MoveObject( pShadow, vPos ) )
 		pShadow->SetPosition( vPos );
 }
+// A fence segment's shadow laid as the shadow its picture casts
+// (bShadowCast, ISpriteVisObj::SetGroundCast) stands on a line of the world:
+// the middle line of the segment's own footprint, where the segment stands
+// now. Set at the turn and again whenever the segment is placed: a segment is
+// made, turned and only then placed, so the shadow of a fence that engineers
+// build while the view is turned was thrown from the map's corner until the
+// next turn of the camera or the sun (found by the automated review of pull
+// requests 11 and 12).
+void CMOObject::PlaceFenceCast()
+{
+	if ( !bShadowCast || pDesc->eGameType != SGVOGT_FENCE )
+		return;
+	ISpriteVisObj *pShadowSprite = dynamic_cast<ISpriteVisObj*>( pShadow.GetPtr() );
+	if ( pShadowSprite == 0 )
+		return;
+	const SFenceRPGStats *pStats = static_cast_gdb<const SFenceRPGStats*>( pRPG );
+	const SFenceRPGStats::SSegmentRPGStats *pOwn = 0;
+	for ( int i = 0; i < pStats->stats.size(); ++i )
+	{
+		if ( pStats->stats[i].nIndex == nOwnFrame )
+			pOwn = &pStats->stats[i];
+	}
+	const CVec2 vMiddle = FenceFootprintMiddle( pStats, nOwnFrame );
+	const bool bAlongX = pOwn != 0 && pOwn->passability.GetSizeX() > pOwn->passability.GetSizeY();
+	CVec3 vBase, vAlong;
+	AI2Vis( &vBase, vMiddle.x, vMiddle.y, 0 );
+	AI2Vis( &vAlong, bAlongX ? 1.0f : 0, bAlongX ? 0 : 1.0f, 0 );
+	Normalize( &vAlong );
+	pShadowSprite->SetGroundCast( true, pVisObj->GetPosition() - vTurnShift + vBase, vAlong );
+}
 // What stands a fence's segment of sprite index nFrame, drawn turned by nStep
 // quarter turns, on the footprint of its own segment nOwnFrame (world units):
 // a 2003 segment's zero cross lies at one end of its footprint (the first
@@ -391,20 +421,8 @@ void CMOObject::ApplyCameraTurn()
 					int nShadowFrame = nFrame;
 					if ( bShadowCast )
 					{
-						const SFenceRPGStats::SSegmentRPGStats *pOwn = 0;
-						for ( int i = 0; i < pStats->stats.size(); ++i )
-						{
-							if ( pStats->stats[i].nIndex == nOwnFrame )
-								pOwn = &pStats->stats[i];
-						}
-						const CVec2 vMiddle = FenceFootprintMiddle( pStats, nOwnFrame );
-						const bool bAlongX = pOwn != 0 && pOwn->passability.GetSizeX() > pOwn->passability.GetSizeY();
-						CVec3 vBase, vAlong;
-						AI2Vis( &vBase, vMiddle.x, vMiddle.y, 0 );
-						AI2Vis( &vAlong, bAlongX ? 1.0f : 0, bAlongX ? 0 : 1.0f, 0 );
-						Normalize( &vAlong );
 						pShadowSprite->SetScreenTurn( 0, false );
-						pShadowSprite->SetGroundCast( true, pVisObj->GetPosition() - vTurnShift + vBase, vAlong );
+						PlaceFenceCast();
 						ShiftShadow( vTurnShift );
 					}
 					else
@@ -572,6 +590,7 @@ void CMOObject::SetPlacement( const CVec3 &vPos, const WORD &wDir )
 	pVisObj->SetPlacement( vPos + vTurnShift, wSpriteDir );
 	if ( pShadow )
 		pShadow->SetPlacement( vPos + vShadowShift, wSpriteDir );
+	PlaceFenceCast();
 	if ( DrawnType() == SGVOGT_OBJECT && NCameraTurn::Facing( wDir ) != nFacing )
 	{
 		nFacing = NCameraTurn::Facing( wDir );
@@ -651,6 +670,7 @@ void CMOObject::AIUpdatePlacement( const SAINotifyPlacement &placement, const NT
 		pVisObj->SetDirection( placement.dir );
 	pScene->MoveObject( pVisObj, vPos + vTurnShift );
 	pVisObj->Update( currTime, true );
+	PlaceFenceCast();
 	if ( pShadow )
 	{
 		pScene->MoveObject( pShadow, vPos + vShadowShift );
