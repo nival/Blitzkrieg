@@ -112,10 +112,10 @@ pub const Renderer = struct {
     scene_texture: ?*sdl.GpuTexture = null,
     scene_depth: ?*sdl.GpuTexture = null,
     // The frame's ground as it stood when the Scene asked for a copy
-    // (copyGround, after the terrain's tiles and roads): what the land behind a
-    // standing cliff shows (effects 306 and 307, land.hlsl). Made at the first
-    // copy, as large as the scene; ground_ready says the frame being drawn has
-    // taken one.
+    // (copyGround: after the terrain's tiles and roads, and in a frame with such
+    // a land again before the units): what the land behind a standing cliff
+    // shows (effects 306 and 307, land.hlsl). Made at the first copy, as large
+    // as the scene; ground_ready says the frame being drawn has taken one.
     ground_texture: ?*sdl.GpuTexture = null,
     ground_ready: bool = false,
     overlay: ?Overlay = null,

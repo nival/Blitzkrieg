@@ -34,10 +34,11 @@ static bool g_bShadowSpritePass = false;
 // so the land covers the river behind the cliff and takes shadows and marks
 // as the ground does. 2, the objects' passes (effect 306): the picture
 // without that land, but for the land before the cliff's wall, which hides
-// what stands beyond the wall. 0: any other pass, and a frame without its
-// ground, where the picture shows its land as painted. Review 2026-12-05:
-// "Is it possible to just take the texture of the patches so we do not see a
-// difference."
+// what stands beyond the wall; that land is the ground kept a second time,
+// with the shadows, tracks and marks on it. 0: any other pass, and a frame
+// without its ground, where the picture shows its land as painted. Review
+// 2026-12-05: "Is it possible to just take the texture of the patches so we
+// do not see a difference."
 static int g_nLandPass = 0;
 extern bool g_bLandTwinSeen;						// SpriteVisObj.cpp
 template <class TYPE>
@@ -321,6 +322,7 @@ void CScene::Draw( ICamera *pCamera )
 	if ( bEnableDepthComplexity )
 		pGFX->SetShadingEffect( 300 );
 	bool bGroundKept = false;
+	bool bLandDrawn = false;
 	if ( bEnableTerrain && pTerrain )
 	{
 		NTurnTrace::CScope scope( "terrain" );
@@ -378,8 +380,8 @@ void CScene::Draw( ICamera *pCamera )
 			pGFX->SetDepthBufferMode( GFXDB_NONE );
 			pGFX->SetShadingEffect( 3 );
 			g_nLandPass = 1;
-			DrawLands( pDrawVisitor->spriteBuildings );
-			DrawLands( pDrawVisitor->sprites );
+			bLandDrawn = DrawLands( pDrawVisitor->spriteBuildings );
+			bLandDrawn = DrawLands( pDrawVisitor->sprites ) || bLandDrawn;
 			g_nLandPass = 0;
 			pGFX->SetDepthBufferMode( GFXDB_USE_Z );
 		}
@@ -481,6 +483,13 @@ void CScene::Draw( ICamera *pCamera )
 			pGFX->SetShadingEffect( 113 );
 		}
 		pGFX->SetDepthBufferMode( GFXDB_USE_Z );
+		// The ground once more, now with all that lies on it (the terra
+		// objects, the marks, the tracks, the shadows): the land before a
+		// cliff's wall is painted again over the units and objects beyond the
+		// wall (g_nLandPass 2), and from the first copy it lost every shadow
+		// that falls on it. Only in a frame that shows such a land.
+		if ( bLandDrawn )
+			pGFX->CopyGround();
 	}
 	if ( bEnableUnits )
 	{
@@ -1333,18 +1342,21 @@ void CScene::DrawSprites( CSpriteVisList &sprites )
 // The ground pass of the pictures with a twin among sprites (g_nLandPass 1),
 // one picture a draw: they are few, and each is laid where the objects' pass
 // lays it again.
-void CScene::DrawLands( CSpriteVisList &sprites )
+bool CScene::DrawLands( CSpriteVisList &sprites )
 {
 	const CTRect<float> rcScreen = pGFX->GetScreenRect();
 	const CNormalDepthCalculator calculator( fZBias, fZBias2, NSceneScreenScale::GetGameplayScale(rcScreen) );
 	std::vector<const SComplexSpriteInfo*> one( 1 );
+	bool bDrawn = false;
 	for ( CSpriteVisList::const_iterator it = sprites.begin(); it != sprites.end(); ++it )
 	{
 		if ( (*it)->type != SBasicSpriteInfo::TYPE_COMPLEX_SPRITE || (*it)->pLandTexture == 0 )
 			continue;
 		one[0] = static_cast<const SComplexSpriteInfo*>( *it );
 		DrawComplexSpritesPack( one, calculator, rcScreen, pGFX );
+		bDrawn = true;
 	}
+	return bDrawn;
 }
 void CScene::DrawTerraObjects( CSpriteVisList &sprites )
 {

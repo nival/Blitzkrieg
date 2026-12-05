@@ -2731,3 +2731,41 @@ play while the view is turned gets the base of its cast shadow before it is plac
 - **Not looked at:** a fence built under a turned sun at camera step 0 (the same light index rule; the tier runs the
   2003 sun); a segment whose picture changes as it is damaged; a save made right after the build, loaded (a load turns every object anew, by the code); other
   fences than the wire fence built in play (none is); macOS and Linux, by CI.
+
+## Shadows lie on the land before a cliff's wall (2026-12-06)
+
+The automated review (Codex) of pull request 20, on the objects' pass of `CScene::Draw`: the land with the cliff's wall
+behind it is painted a second time from the ground as it was kept before the shadows, so whatever was laid on the
+ground since is gone from that land.
+
+- **Measured before the fix.** Coast 28 on road3d as the land tier stands it, nine T-34 about it (hidden for the
+  shots; a hidden unit's shadow stays), the 2003 sun, against the same tanks on the same map without the cliff. A
+  pixel is in shadow where the shot with shadows is darker than four fifths of the shot without. At camera steps 0 to
+  3 the land that hides nothing (9757, 6881, 11564, 10899 pixels) carried all of the tanks' shadow that falls there
+  (3456, 891, 7653, 5886 pixels); the land with the wall behind it (1439, 430, 4531, 7816 pixels) carried none of the
+  748, 147, 3410 and 2473 pixels that fall there. A shadow broke off at the line between the two kinds of land.
+- **Fix** (`CScene::Draw`, `Sources/src/Scene/SceneDraw.cpp`). The ground is kept a second time (`IGFX::CopyGround`)
+  when the terra objects, marks, tracks and shadows lie on it and before the units are drawn, and the objects' pass
+  paints the land before the wall from that copy. Only in a frame whose ground pass has drawn a land
+  (`CScene::DrawLands` says whether it did): a frame without a standing cliff in view copies nothing more than before.
+  The section above ("The ground kept", "Two passes") holds otherwise.
+- **Not taken.** Leaving that land to the ground pass alone and writing only its depth before the units: a depth-only
+  effect of the land shader in each backend's pipelines, for the same picture. Not tried.
+- **Tier.** `zig build camera-turn-land-shadow-game-reads-it` (`tools/zig/camera_turn_full3d_game_reads_it.zig`): the
+  two maps above in the real Game with Remastered on, at each camera step the scene without units, the same without
+  shadows, the objects alone, and the scene with the units (kept for the eye). On both kinds of land at every step:
+  none of the tanks' shadow lost, no shadow that is not theirs, and every land pixel is the open map's pixel to the
+  bit; at least 100 pixels of shadow on each kind (the least: 147). The numbers before the fix are a run of the same
+  measurement with the second copy behind a switch, which is gone; the tier's check fails on them.
+- **With the units shown** (the experiment's frames, before against after): 589, 149, 3315 and 1027 pixels differ at
+  steps 0 to 3, each of them one of the 757, 149, 3432 and 2507 that differ with the units hidden, and each of those
+  is the open map's ground to the bit after the fix. In the frames a tank beyond the wall is hidden by the land
+  before the wall as it was; that is seen, not measured.
+- **Tiers run** (Windows x64, debug, the tests' own programs on the staged Game): the new tier pass (121 s),
+  `camera-turn-land-game-reads-it` pass (75 s, its numbers as above), `camera-turn-kit-game-reads-it` pass (421 s),
+  `camera-turn-full3d-shadow-game-reads-it` pass (409 s); `gfxgpu-shaders`, `test-gfxgpu-core`, `test-gfxgpu-shaders`
+  and `gfxgpu-abi-test` pass (27 s).
+- **Not looked at:** another cliff than Coast 28; a turned sun; tracks, craters and marks on that land in a run (the
+  code draws them before the second copy, as the shadows); whether the Game lays anything on the ground after the
+  units; the cost of the second copy (one more blit of the scene in a frame that shows a cliff's land); tutorial 2
+  by eye; macOS and Linux, by CI (the camera-turn tiers run here alone).

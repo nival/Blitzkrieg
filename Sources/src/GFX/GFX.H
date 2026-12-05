@@ -242,7 +242,9 @@ interface IGFX : public IRefCount
 	// ground, for the draws that follow under shading effects 306 and 307: a
 	// standing cliff's picture (stage 0) with its twin (stage 1), whose land
 	// then shows that ground instead of its painted grass (the Remastered
-	// views; the Scene asks once the terrain's tiles and roads are drawn).
+	// views; the Scene asks once the terrain's tiles and roads are drawn, and
+	// in a frame that shows such a land once more before the units, when the
+	// shadows lie on the ground). A later copy replaces the earlier one.
 	// False when the renderer cannot (the legacy D3D engine), and such a draw
 	// is then effect 3's.
 	virtual bool STDCALL CopyGround() = 0;
