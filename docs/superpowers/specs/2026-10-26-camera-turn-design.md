@@ -462,7 +462,9 @@ or more turns from a sibling); `camera-turn-mod` copies them when it runs next.
   0.89). Where the target variant has no shadow pack the part's shadow is hidden. A span with no match (a kind
   without a `_02`, a mod's bridge) keeps its 2003 pictures at its turned place. A bridge object's map FrameIndex is
   its span type (1 begin, 2 line, 4 end). Saved (chunks 3 to 6 of the span) only while turned. No turned art was
-  made: every shipped span finds a 2003 picture.
+  made: every shipped span finds a 2003 picture. Changed on 2026-12-05 ("The first mission's bridge" below): a span
+  is shown by a span of its own class without the floor of 0.5, a begin or an end span is moved up to the line span
+  beside it, the shadows are half dark, and a span read from a save of the 2003 view recalls its place.
 - **Props of four sides: their 2003 variants** (`IsFourSided`, `CMOObject::ApplyCameraTurn`). The bench
   (`ussr\summer\bench`), the France fence (`europe\summer\e_francefence`) and the wooden columns
   (`bigcolumnwithleg`, `biglightcolumn`, `littlecolumnwithleg`, `littlelightcolumn`) hold variants `01` to `04`,
@@ -2599,3 +2601,101 @@ close-up: "the upper right corner is what we want" (the map's own lighter, grain
   (its tiers that open a map pass; none shows a cliff with a twin); the cost of the ground copy (one blit of the
   scene a frame once a twin is loaded); winter and spring maps; macOS and Linux, where the shader is first compiled
   by CI.
+
+## A campaign started from the menu keeps the turned views (2026-12-05)
+
+The maintainer on the first USSR mission, with screenshots: "Warehouses also do not stay at their place". The warehouse
+(`WB_02`, the yard at AI 7065, 3651) stood half outside its fence at the turned steps, drawn with its unturned 2003
+picture.
+
+- **Cause.** The turned views are a mod (`-mod=remastered_views`). "New game", "Campaigns" under any mod commands
+  `MISSION_COMMAND_SWITCH_MODE_TO` with an empty mod, the Game asks "Would you like to change current MOD?", and OK
+  unloads the mod (`MAIN_COMMAND_CHANGE_MOD ""`, `ClearMOD`): every building and kit object is then its 2003 picture
+  at every step. Started directly on the map with the mod, the same warehouse turns and stands inside its fence at
+  all four steps (seen, `zig-out/local-test/intro-1205/warehouse-steps.png`).
+- **Fix.** A mod whose mod.xml says `<Overlay>1</Overlay>` adds pictures and changes no rule, unit or map: it stays
+  where the stock game is asked for. `CICChangeMOD` reads the field into the global var `MOD.Overlay` (`ClearMOD`
+  removes it); `CUINewGameState` goes straight to the list of campaigns, and `CInterfaceSwitchModeTo` keeps the mod
+  where the empty one is asked for. `build.zig` writes the field into the Remastered views' mod.xml
+  (`camera-turn-mod`). A mod without the field is asked to go as in 2003.
+- **Kept as it is.** Saves, replays and chapter files are still filed under the mod (`IUserProfile::GetMOD`): games
+  saved with the views stay in the mod's own folder, apart from the stock game's. The other way, the views as a layer
+  that is no mod at all, would hide the saves made under the mod so far; not done.
+- **Tier.** `zig build camera-turn-newgame-game-reads-it` (`tools/zig/camera_turn_full3d_game_reads_it.zig`): the
+  real Game at its main menu with a scratch mod, three OKs to "Campaigns", then the USSR campaign's message. The
+  harness's new action `get=<name>` prints a global var. With `Overlay`: `MOD.Active=1`, the campaign
+  `scenarios\campaigns\ussr\ussr` started, `MOD.Active=1`. Without: the question comes (no campaign), OK, and
+  `MOD.Active` is empty. Pass, 112 s.
+- **Not looked at:** the staged `remastered_views` mod through the menu by hand (its mod.xml is written by the same
+  build step the tier's is modelled on); multiplayer with a mod of views; tutorials and custom missions from the
+  menu; saves made under the mod before this change (they stay where they are).
+- **Open, from the same screenshots.** A measure of block models against the turned pictures finds 143 of 194 summer
+  and 76 of 94 winter buildings more than 4 pixels off at steps 1 to 3 (the measure's own zero: median 1.0, at most
+  5.4 pixels). Not checked in the Game against a fence or a road, so no data was changed; the fix would be a `zero`
+  per turn in `views.json`.
+
+## The first mission's bridge (2026-12-05)
+
+The maintainer on the same mission (`Data/Maps/USSR/Finland/intro_ussr.bzm`): "The bridge is not correct". The bridge
+is the winter asphalt bridge along x (`W_AsphaltBridge_01`), a begin, a line and an end span. Four faults, all in
+`CMOBridgeSpan` (`Sources/src/Common/MOBridge.cpp`), the first three changing S04's rules above.
+
+- **Black shadows.** `ApplyCameraTurn` gave a shadow the opacity `0xff`; the world gives every shadow `0x80` when it
+  joins the scene (`CWorldBase::AddToScene`). The girders' shadows lay on the river as black blots from the first
+  turn on, and stayed so back at step 0. Now `0x80`.
+- **A span lying across.** `TurnedSpan` took the span of the turned variant whose footprint covered the own one's
+  best, over all its spans, with a floor of IoU 0.5; a begin span's turned picture is up to three tiles longer or
+  shorter than its own, and 72 of the 648 shipped spans, damage states and steps found none (the bridge's begin span
+  at step 3: 0.47) and kept their own pictures at the turned place, across the river. Now a line span is shown by a
+  line span and a begin or an end span by a begin or an end span, the best-covering one, without a floor. Replayed
+  over `Data/Bridges` (`zig-out/local-test/bridge-1205/rules.py`): no span is left without one, and no span that
+  found one before finds another.
+- **Seams in the deck.** The two variants' slabs end at different distances from the span's point (this kind: 16 AI
+  units past it along x, 2 along y). The Map Editor lays a line span's edge on the begin span's point
+  (`NMapGeometry::PlanBridge`), and there both variants fit, which is S04's placement. This map has its begin and end
+  spans 15 and 16 units further out, where the slabs along x still meet: the slabs along y, drawn for them at steps 1
+  and 3, left 13 to 16 units of river between them.
+  - *Rule* (`JunctionShift`): a begin or an end span drawn turned is moved along the bridge by as much as its slab
+    would stop short of the line span beside it, and not at all where it reaches it. A bridge of a begin and an end
+    span at one point has no line span and stays as S04 and S08 left it; so does every span at step 0. The shadow's
+    span is moved the same way.
+  - *The line span beside it* is found among the live spans (an intrusive list in `MOBridge.cpp`, no allocation): of
+    its kind, on its line, its near edge within a tile and a half of the own slab's. A line span laid in a turned
+    view after its neighbours has them laid again.
+  - *Replayed over the 61 bridges of the 57 shipped maps* (`rule_g.py`, by the slabs' footprints): 16 are moved, 10
+    of them by at most 1.1 units; this bridge by 13.1 to 16.0; three wooden heavy bridges (Ardennes40, Ukraine44) by
+    8.0 and Arnheim's two railway bridges by 4.0, at the half turn. Bridges with a seam wider than half a unit at a
+    turned step: 10 before, 1 after (Kharkov43, 1.0 between two line spans, as 2003 draws it).
+  - *Tried and dropped:* the drawn span's junction edge always on the own span's, turned (no neighbour needed). Right
+    for this map, wrong for a bridge laid as the Map Editor lays it: its slabs along x overlap by 12 to 16 units at
+    the point, and the slabs along y drawn for them would have been pushed as far over each other.
+- **A loaded game.** A span's turn, span, placement and light are saved only while it is turned (S04). Read from a
+  save made in the 2003 view it had neither its placement nor its span: at the first turn every span of every bridge
+  was drawn as its kind's first span at the map's corner (found by the new tier). `Recall` takes the placement from
+  the slab, which stands there, and the span from the one it was made as; damaged or destroyed, the span of its state
+  and type whose slab its slab shows (a destroyed line span is one of up to four, drawn by `rand()` when it fell;
+  their slabs' frames differ in all 16 such kinds, `zig-out/local-test/bridge-1205/variants.py`).
+- **Tier.** `zig build camera-turn-bridge-deck-game-reads-it` (`tools/zig/camera_turn_bridge_game_reads_it.zig`, its
+  second test): the real mission, Remastered on, steps 0 to 3 and step 0 again, each shot without units, then without
+  shadows, then without the ground; the game saved, loaded in a second run and turned once.
+  - No pixel of nine lines along the deck may be empty with the ground off (at most 4 as dark as the empty view: a
+    bare tree's twig before the deck). Before: 1, 45, 1, 231, 1 (the seams at step 1, the begin span across at step 3;
+    step 1's seams are thin because the pictures reach a little past their footprints); after: 1, 0, 1, 0, 1.
+  - No shadow may leave less than 0.15 of the ground under it (a half-dark one leaves a half, two a quarter; at most
+    30 pixels). Before: 0, 529, 729, 1566, and 298 back at step 0; after: 0, 0, 1, 3, 0 (a run before it 0, 2, 3, 0,
+    1: the snow falls).
+  - After the load and one turn: 1603 of 1805 line pixels empty before, 0 after.
+- **Seen.** `zig-out/local-test/intro-1205/bridge-before-after.png`: the mission's bridge at the four steps with the
+  Remastered views, before and after; the blots, the two seams and the span across are gone.
+- **Tiers run** (Windows x64, debug, the tests' own programs on the final staged Game, one after the other):
+  `camera-turn-bridge-deck-game-reads-it` pass, 84 s; `camera-turn-bridge-game-reads-it` (the repair truck on a
+  damaged bridge at every step) pass, 166 s; `camera-turn-world-game-reads-it` pass, 254 s;
+  `camera-turn-newgame-game-reads-it` pass, 112 s (before the bridge change, which does not touch it).
+  `test-editor-bridge` and `test-map-editor-engine` were started after them and are reported in the pull request;
+  the other Map Editor tiers and the Resource Editor's are left to its CI.
+- **Not looked at:** damaged and destroyed bridges in a picture (the replay covers which span they are shown by, not
+  how they look); a damaged or destroyed bridge loaded from a save of the 2003 view and turned (the tier loads a
+  whole one); a unit on the deck at a turned step; the shadows' move under a turned sun (the tier runs the 2003
+  sun, where the shadow's span is the own one); the Map Editor's view of a turned bridge; a save made by a Game from
+  before this change at a turned step (its fields are read as before); the bridges of the random missions' patches;
+  macOS and Linux, by CI.

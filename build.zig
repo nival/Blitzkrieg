@@ -3705,6 +3705,17 @@ pub fn build(b: *std.Build) void {
     const bridge_game_step = b.step("camera-turn-bridge-game-reads-it", "Order an engineering truck onto a damaged bridge clicked where each camera step draws it on the real Game with Remastered on, and on it with Remastered off, and hold the bridge's HP to rise back to whole");
     bridge_game_step.dependOn(&bridge_game_tests.step);
     if (test_mode == .run) bridge_game_step.dependOn(&bridge_game_run.step);
+    // The same file's other test (the maintainer's screenshots of
+    // 2026-12-05): the first USSR mission's bridge at every camera step.
+    const bridge_deck_tests = b.addTest(.{ .root_module = bridge_game_module, .filters = &.{"the first mission's bridge is whole at every camera step"} });
+    const bridge_deck_run = b.addRunArtifact(bridge_deck_tests);
+    bridge_deck_run.setCwd(b.path("."));
+    bridge_deck_run.setEnvironmentVariable("BK_VIEWS_GAME", rootPath(b, b.fmt("{s}/{s}", .{ stage_root, stage_game_name })));
+    bridge_deck_run.has_side_effects = true;
+    bridge_deck_run.step.dependOn(install_game_step);
+    const bridge_deck_step = b.step("camera-turn-bridge-deck-game-reads-it", "Start the first USSR mission on the real Game with Remastered on and measure its bridge at the four camera steps and back at step 0: no ground between the deck's slabs along nine lines of it, and no shadow darker than a half-dark one; then save, load the save in a second run, turn once and hold the deck to be whole there too");
+    bridge_deck_step.dependOn(&bridge_deck_tests.step);
+    if (test_mode == .run) bridge_deck_step.dependOn(&bridge_deck_run.step);
 
     // A building the player's own tank shells over bushes shows its ruin, and
     // one shelled from beyond sight does not (review 2026-12-04,

@@ -11,14 +11,23 @@ class CMOBridgeSpan : public CTRefCount<SBridgeSpanObject>
 	int nCameraTurn;											// the camera's quarter turn it is drawn for
 	mutable int nShownLight;							// the light index its shadows are laid for (NCameraTurn::LightIndex)
 	mutable int nOwnSpan;									// the span of its damage state its 2003 pictures show
-	CVec3 vPlacement;											// where the AI put it
-	WORD wPlacementDir;
+	mutable CVec3 vPlacement;							// where the AI put it
+	mutable WORD wPlacementDir;
+	mutable bool bPlaced;									// vPlacement holds it
+	mutable bool bRecall;									// read from a save of the 2003 view: placement and span still to be recalled
+	// The live spans (MOBridge.cpp): a begin or an end span finds the line span
+	// beside it there.
+	CMOBridgeSpan *pNextLive;
+	CMOBridgeSpan *pPrevLive;
 	const SBridgeRPGStats::SSpan& GetSpanStats( const int nDamageState = 0 ) const;
 	int GetSpanStatsIndex( const int nDamageState = 0 ) const;
 	void UpdateModelWithHP( const float fNewHP, const NTimer::STime &currTime, IVisObjBuilder *pVOB ) const;
+	void Recall() const;
+	CVec3 JunctionShift( const SBridgeRPGStats::SSpan &own, const SBridgeRPGStats *pDrawnRPG, const SBridgeRPGStats::SSpan &drawn, const int nStep ) const;
 	void ApplyCameraTurn( const NTimer::STime &currTime, IVisObjBuilder *pVOB ) const;
 public:
-	CMOBridgeSpan() : nSpanType( 0 ), nCameraTurn( 0 ), nShownLight( 0 ), nOwnSpan( 0 ), vPlacement( VNULL3 ), wPlacementDir( 0 ) {  }
+	CMOBridgeSpan();
+	virtual ~CMOBridgeSpan();
 	virtual void STDCALL SetCameraTurn( const int nTurn, IVisObjBuilder *pVOB );
 	virtual bool STDCALL Create( IRefCount *pAIObj, const SGDBObjectDesc *pDesc, int nSeason, int nFrameIndex, float fHP, interface IVisObjBuilder *pVOB, IObjectsDB *pGDB );
 	virtual void STDCALL SetPlacement( const CVec3 &vPos, const WORD &wDir );
