@@ -2531,5 +2531,8 @@ grass patches of the terrain; the black too black; the cliffs could be lighter.
 - **Gone with the rebuilt views:** the texture's alpha fault (18 near black at steps 2 and 3, 28's cap and 11 to a
   lesser degree: the corrected texture is saved opaque) and the smooth green lobe of the land. Still weak: 24's low
   end lies in pieces; 05, 15, 23 as noted above.
-- **Not looked at:** the Game tours of tutorial 2 on the rebuilt views (they follow this commit); winter and spring
-  maps; the Map Editor; macOS and Linux.
+- **Seen** (the port's Game, Windows x64, tutorial 2, sun turn 0, four camera steps, the eight places of 2026-12-04:
+  1550, 1960 and 300, 1750 and 4300, 2300 and 4300, 3300 and 900, 1440 and 5050, 2500 and 4650, 3450 and 4650, 1850):
+  where the 2026-12-04 views were near black the rebuilt ones show the lit face and the grass-grained land; the
+  frames and the change pairs stand in `zig-out/local-test/t2-1205/`.
+- **Not looked at:** winter and spring maps; the Map Editor; macOS and Linux.
