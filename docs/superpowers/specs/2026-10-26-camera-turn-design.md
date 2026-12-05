@@ -2536,3 +2536,66 @@ grass patches of the terrain; the black too black; the cliffs could be lighter.
   where the 2026-12-04 views were near black the rebuilt ones show the lit face and the grass-grained land; the
   frames and the change pairs stand in `zig-out/local-test/t2-1205/`.
 - **Not looked at:** winter and spring maps; the Map Editor; macOS and Linux.
+
+## The cliffs' land is the ground the Game has drawn (2026-12-05)
+
+The maintainer on the rebuilt cliffs in the Game, with screenshots of tutorial 2: "The shape is great, but the colour is
+still different. Is it possible to just take the texture of the patches so we do not see a difference."; to a 2003
+ravine, the terrain's grass running to the crest above a rock face: "The slope should be a little like this"; and to a
+close-up: "the upper right corner is what we want" (the map's own lighter, grainy grass).
+
+- **Cause.** The land raised behind a crest was part of the cliff's picture: rendered grass under the cliff's light, on
+  a slope. The terrain's tiles differ from place to place and are blended into each other, so no rendered grass is the
+  ground's at every place a cliff stands.
+- **Fix.** The Game shows the land as the ground it has drawn at the land's own pixels, so the terrain runs on to the
+  cliff's crest and the cliff is its rock alone.
+  - *Twin.* A view of a standing cliff has a twin: `<state>_<turn>_t.png` beside the fixture's pictures, `t` in
+    views.json (placed as the pictures), one for the four lights of a turn (which cover the same pixels since this
+    change: the 272 pictures came out byte for byte as they were). Red in five bits: under 16 the cliff's own pixel,
+    16 land, 24 land with the cliff's wall behind it. `bk-views kit` composes it into the pack `<state>t` (`1t_h.dds`
+    and `1t.san` beside `1_h.dds`; no shadow pack, no `_c`/`_l`) and fails where the twin covers other pixels than the
+    picture (`TwinCoversOtherPixels`) or the two packs lay their squares differently (`TwinLaidOutDifferently`);
+    `bk-views-roundtrip --kit=` checks the decomposed twin against the fixture's.
+  - *The ground kept.* `IGFX::CopyGround` (`gfxgpu_copy_ground`, `Renderer.copyGround`) keeps the frame as it stands
+    after the terrain's tiles and roads and before its rivers. `CScene::Draw` asks for it only once a picture with a
+    twin has been loaded (`g_bLandTwinSeen`): the 2003 data has none, and nothing is copied for it.
+  - *Two passes* (`CScene::Draw`, `g_nLandPass`; `Sources/src/GFXGPU/shaders/land.hlsl`). The ground pass (effect 307,
+    no depth), right after the visibility lists and before terra objects, marks and shadows: the land pixels alone, as
+    the kept ground at the pixel's own place. It covers the river behind a cliff, and shadows, marks and units lie on
+    the land as on ground. The objects' pass (effect 306, in the place of 3): the cliff's own pixels as effect 3 draws
+    them, and the land with the wall behind it once more as the kept ground at the picture's depth, which hides what
+    stands beyond the wall; the other land is left out and hides nothing.
+  - *Depth.* A picture's depth card is its foot line. With the land in the picture the foot was the land's near rim
+    seen from behind. `bk-sprite compose-pack --foot-picture` (`bk_views.landFoot`: the picture without the land that
+    hides nothing) takes the foot from the wall.
+  - With the terrain off (`BK_SCENE_DISABLE=terrain`, `MC_SHOW_TERRAIN`) no ground is kept and a cliff shows its whole
+    picture, the rendered grass too.
+- **Tried and dropped.** The ground straight below the land point, by the land's height on the screen (the twin held
+  it in sixteenths of a pixel): a slope facing the camera drew the ground out by 1 + 1.73 tan of its angle into
+  streaks, a shadow on the land was lost, and units did not stand on what was drawn.
+- **Tier.** `zig build camera-turn-land-game-reads-it` (`tools/zig/camera_turn_full3d_game_reads_it.zig`): Coast 28
+  alone on road3d, Remastered on, three shots a camera step (the scene; the objects off; the terrain off). At steps 0
+  to 3 the picture with the terrain off is the fixture's at its zero cross (IoU 1.000, colour 0.00), and of 11196,
+  7311, 16095 and 18715 land pixels every one is the ground's pixel to the bit, none the rendered grass; the cliff's
+  own 6374, 14677, 1686 and 1186 pixels are the same with the terrain on and off. With a mod laid by a `bk-views`
+  from before the twin the same test fails with none of the land pixels the ground's.
+- **Seen and counted** (the port's Game, Windows x64, tutorial 2, sun turn 0, four camera steps, the eight places of
+  2026-12-04): beside the morning's shots the dark lobes and domes are gone and the terrain's grass runs to each
+  crest; from behind a bank reads as grass ending at a rock rim over the water. In shots without rivers, shadows and
+  units (`BK_NO_RIVERS`, a harness seam of `CScene::Draw`: the ground alone is then the kept ground) the cliffs were
+  found by their rock in 56 views, with 283991 land pixels: 228168 the ground's pixel exactly, 55823 other, of which
+  382 within two steps of the rendered grass. The other pixels lie under what stands or lies on the land: trees and
+  bushes (cliff 28 at 4300, 3300 and 4650, 3450: 0.375 of its land is the ground's, the rest under two trees; cliff 12
+  at 4300, 2300, step 3: bushes), a fallen log and a flat 2003 bank piece at the bridge. That is seen in the marked
+  shots, not separated by code. Shots, marks and the counting script: `zig-out/local-test/land-1205/`.
+- **Tiers run** (Windows x64, debug): `camera-turn-land-game-reads-it` pass (117 s), `camera-turn-kit-game-reads-it` pass (468 s), `test-bk-views` and
+  `bk-views-roundtrip` pass (505 s), `gfxgpu-shaders`, `test-gfxgpu-core`, `test-gfxgpu-shaders`, `gfxgpu-abi-test` and
+  `test-bk-sprite` pass. `test-editor-bridge`, `test-map-editor-engine` and `map-editor-smoke` in one build of 6977 s
+  (four agents loaded the machine beside it): 145 of 147 steps succeeded, the one failure the engine test, which
+  exited 66 and whose output the build did not keep; run again alone with the leak report it passes (189 passed, 2
+  skipped, 303 s). Not run here, left to the pull request's CI: `map-editor-auto`, the Resource Editor tiers,
+  `map-editor-game-reads-it-m3`.
+- **Not looked at:** a unit on the land and one beyond the wall, in a run; the Map Editor's view of a standing cliff
+  (its tiers that open a map pass; none shows a cliff with a twin); the cost of the ground copy (one blit of the
+  scene a frame once a twin is loaded); winter and spring maps; macOS and Linux, where the shader is first compiled
+  by CI.
