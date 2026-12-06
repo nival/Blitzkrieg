@@ -205,7 +205,7 @@ namespace
 // sprite set builder, which draws pass into the packed result around
 // lockedTilesCenter.
 CPtr<IImage> PackSprites( SSpritesPack &pack, IImage *pImage, const CVec2 &zeroPos, const CArray2D<BYTE> &pass, const CVec2 &vLockedTilesCenter, SExportOutcome &outcome,
-                          const int nFootDepth = 0 )
+                          const int nFootDepth = 0, IImage *pFootImage = 0 )
 {
 	CSpritesPackBuilder::SPackParameter param;
 	param.pImage = pImage;
@@ -213,6 +213,7 @@ CPtr<IImage> PackSprites( SSpritesPack &pack, IImage *pImage, const CVec2 &zeroP
 	param.lockedTiles = pass;
 	param.lockedTilesCenter = CTPoint<int>( vLockedTilesCenter.x, vLockedTilesCenter.y );
 	param.nFootDepth = nFootDepth;
+	param.pFootImage = pFootImage;
 	CPtr<IImage> pPacked = CSpritesPackBuilder::Pack( &pack, param, 256, 5 );
 	if ( pPacked == 0 )
 		outcome.szError = "cannot pack the sprites of the picture";
@@ -224,7 +225,7 @@ CPtr<IImage> PackSprites( SSpritesPack &pack, IImage *pImage, const CVec2 &zeroP
 bool ComposeSingleObjectPack( const SExportContext &context, const NImageExport::SGamma &gamma, EGFXPixelFormat lowFormat,
                               const std::string &szSprite, const std::string &szShadow, const std::string &szName,
                               const CVec2 &zeroPos, const CArray2D<BYTE> &pass, const CVec2 &vLockedTilesCenter, SExportOutcome &outcome,
-                              const int nFootDepth )
+                              const int nFootDepth, const std::string &szFootPicture )
 {
 	CPtr<IImage> pSpriteImage = NImageExport::LoadPicture( szSprite, outcome );
 	if ( pSpriteImage == 0 )
@@ -239,8 +240,22 @@ bool ComposeSingleObjectPack( const SExportContext &context, const NImageExport:
 		return false;
 	}
 
+	CPtr<IImage> pFootImage;
+	if ( !szFootPicture.empty() )
+	{
+		pFootImage = NImageExport::LoadPicture( szFootPicture, outcome );
+		if ( pFootImage == 0 )
+			return false;
+		if ( pFootImage->GetSizeX() != pSpriteImage->GetSizeX() || pFootImage->GetSizeY() != pSpriteImage->GetSizeY() )
+		{
+			outcome.szError = "The size of the foot picture does not equal the size of sprite: " + szSprite + " is " + std::to_string( pSpriteImage->GetSizeX() ) + "x" +
+			                  std::to_string( pSpriteImage->GetSizeY() ) + ", " + szFootPicture + " is " + std::to_string( pFootImage->GetSizeX() ) + "x" + std::to_string( pFootImage->GetSizeY() );
+			return false;
+		}
+	}
+
 	SSpritesPack spritePack;
-	CPtr<IImage> pPackedSprite = PackSprites( spritePack, pSpriteImage, zeroPos, pass, vLockedTilesCenter, outcome, nFootDepth );
+	CPtr<IImage> pPackedSprite = PackSprites( spritePack, pSpriteImage, zeroPos, pass, vLockedTilesCenter, outcome, nFootDepth, pFootImage );
 	if ( pPackedSprite == 0 )
 		return false;
 	if ( !NImageExport::SaveCompressedTexture( context, pPackedSprite, szName, gamma, lowFormat, outcome ) ||

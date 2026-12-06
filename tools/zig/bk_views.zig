@@ -4588,7 +4588,16 @@ const kit_shadow_outside = 4096;
 
 /// A kit view: its picture and the zero cross in it, and the shadow its model
 /// casts on the ground under the same light, with its own zero cross.
-const KitView = struct { state: []const u8, path: []const u8, picture: Image, zero: [2]i32, shadow_path: []const u8, shadow: Image, shadow_zero: [2]i32 };
+/// `land` is the picture's twin where the model has land raised behind it (a
+/// standing cliff; views.json `t` of the turn, `<state>_<turn>_t.png`): the
+/// picture's pixels in a code, red in five bits, that says where the picture
+/// shows that land and where the land has the cliff's wall behind it
+/// (Sources/src/GFXGPU/shaders/land.hlsl reads it). It is composed as the
+/// picture is into the pack `<state>t`, so both lay the same squares on the
+/// same places of their atlases and the Game draws the two with one set of
+/// squares: the land then shows the ground the Game has drawn, not its painted
+/// grass (review 2026-12-05).
+const KitView = struct { state: []const u8, path: []const u8, picture: Image, zero: [2]i32, shadow_path: []const u8, shadow: Image, shadow_zero: [2]i32, land_path: []const u8 = "", land: ?Image = null };
 
 /// `picture` on a canvas of `size`, its pixel `from` on the canvas's pixel
 /// `to`: only its pixels of alpha 128 or more, opaque where `solid` (a
@@ -4675,13 +4684,32 @@ pub fn kitFoot(state: []const u8) []const u8 {
     return if (state.len > 0 and state[0] == '1') "intact" else "ruin";
 }
 
+/// compose-pack's `--foot-picture` for a picture with a twin (KitView.land):
+/// the picture without the land that hides nothing (the twin's red from 16 to
+/// 23 of 31). That land has no depth of its own in the Game, which draws it
+/// as ground behind every unit, so the pack's depth is the foot of what is
+/// left: the cliff's wall, also where it stands behind land that covers it.
+/// With the land in the foot line a view from behind took its depth from the
+/// land's near rim, and a unit on the land near the crest lost its head to the
+/// wall's pixels.
+pub fn landFoot(gpa: std.mem.Allocator, picture: Image, twin: Image) !Image {
+    if (picture.width != twin.width or picture.height != twin.height) return error.TwinOfAnotherSize;
+    const foot: Image = .{ .width = picture.width, .height = picture.height, .pixels = try gpa.dupe([4]u8, picture.pixels) };
+    for (foot.pixels, twin.pixels) |*f, t| {
+        const red = (@as(u32, t[0]) * 31 + 127) / 255;
+        if (t[3] != 0 and red >= 16 and red < 24) f.* = .{ 0, 0, 0, 0 };
+    }
+    return foot;
+}
+
 /// Composes one state's picture and shadow (and its ground picture, where
 /// given) into the packs `<work>/<name>` and `<work>/<name>s` with
 /// `bk-sprite compose-pack`, as `side` composes a turn: the zero cross, the
 /// folder's 1.xml grid as the pass rows and the locked centre. `what` names
 /// the picture in a failure. `foot` is compose-pack's `--foot` for a kit
-/// view's picture (`kitFoot`), null for any other.
-fn kitCompose(ctx: *bk_tool.Context, sprite_tool: []const u8, work: []const u8, name: []const u8, picture: Image, shadow: Image, ground: ?Image, canvas: KitCanvas, stats: Stats, foot: ?[]const u8, what: []const u8) !void {
+/// view's picture (`kitFoot`), null for any other; `foot_picture` its
+/// `--foot-picture` (`landFoot`) where the view has a twin.
+fn kitCompose(ctx: *bk_tool.Context, sprite_tool: []const u8, work: []const u8, name: []const u8, picture: Image, shadow: Image, ground: ?Image, canvas: KitCanvas, stats: Stats, foot: ?[]const u8, foot_picture: ?Image, what: []const u8) !void {
     const arena = ctx.arena;
     const locked = lockedCenter(stats.origin);
     try writeOut(ctx, work, "picture.png", try writePng(arena, picture));
@@ -4695,6 +4723,10 @@ fn kitCompose(ctx: *bk_tool.Context, sprite_tool: []const u8, work: []const u8, 
     });
     if (stats.passability.len > 0) try argv.appendSlice(arena, &.{ "--pass", try std.mem.join(arena, "/", stats.passability), "--locked", try std.fmt.allocPrint(arena, "{d},{d}", .{ locked[0], locked[1] }) });
     if (foot) |f| try argv.appendSlice(arena, &.{ "--foot", f });
+    if (foot_picture) |f| {
+        try writeOut(ctx, work, "foot.png", try writePng(arena, f));
+        try argv.appendSlice(arena, &.{ "--foot-picture", try std.fs.path.join(arena, &.{ work, "foot.png" }) });
+    }
     if (ground) |g| {
         try writeOut(ctx, work, "ground.png", try writePng(arena, g));
         try argv.appendSlice(arena, &.{ "--noise", try std.fs.path.join(arena, &.{ work, "ground.png" }) });
@@ -4797,11 +4829,36 @@ fn kitFolder(ctx: *bk_tool.Context, sprite_tool: []const u8, work: []const u8, f
         };
         keepShadow(sprite, shadow);
         const ground = kitOwnPicture(arena, packs, ground_name, old, zero, size) catch |err| return ctx.failKey("views.err.read", .{ what, @errorName(err) });
-        try kitCompose(ctx, sprite_tool, work, file.name, sprite, shadow, ground, canvas, stats, if (view != null) kitFoot(file.name) else null, what);
+        // The picture's twin (KitView.land): it covers what the picture covers.
+        var twin: ?Image = null;
+        var foot_picture: ?Image = null;
+        if (view) |v| if (v.land) |land| {
+            twin = onCanvas(arena, land, v.zero, zero, size, true) catch |err| return ctx.failKey("views.err.read", .{ v.land_path, @errorName(err) });
+            for (twin.?.pixels, sprite.pixels) |t, p| {
+                if ((t[3] != 0) != (p[3] != 0)) return ctx.failKey("views.err.read", .{ v.land_path, "TwinCoversOtherPixels" });
+            }
+            foot_picture = try landFoot(arena, sprite, twin.?);
+        };
+        try kitCompose(ctx, sprite_tool, work, file.name, sprite, shadow, ground, canvas, stats, if (view != null) kitFoot(file.name) else null, foot_picture, what);
         if (!has_shadow) {
             dropPack(ctx, work, shadow_name);
             // The shadow the folder held for a kit state is not the model's.
             if (own_shadow != null) dropPack(ctx, folder, shadow_name);
+        }
+        // The twin is composed as the picture was, with the same shadow under
+        // it and the same foot, so compose-pack cuts it into the same squares,
+        // which is held to here by the two structure files. The Game reads its
+        // full-colour atlas alone (FindLandTwin, SpriteVisObj.cpp): the others
+        // are dropped, as is the shadow composed with it.
+        if (twin) |t| {
+            const v = view.?;
+            const twin_name = try std.fmt.allocPrint(arena, "{s}t", .{file.name});
+            try kitCompose(ctx, sprite_tool, work, twin_name, t, shadow, null, canvas, stats, kitFoot(file.name), foot_picture, v.land_path);
+            dropPack(ctx, work, try std.fmt.allocPrint(arena, "{s}s", .{twin_name}));
+            for ([_][]const u8{ "_c.dds", "_l.dds" }) |suffix| cwd.deleteFile(io, try std.fs.path.join(arena, &.{ work, try std.fmt.allocPrint(arena, "{s}{s}", .{ twin_name, suffix }) })) catch {};
+            const own_san = try readFile(ctx, try std.fs.path.join(arena, &.{ work, try std.fmt.allocPrint(arena, "{s}.san", .{file.name}) }));
+            const twin_san = try readFile(ctx, try std.fs.path.join(arena, &.{ work, try std.fmt.allocPrint(arena, "{s}.san", .{twin_name}) }));
+            if (!std.mem.eql(u8, own_san, twin_san)) return ctx.failKey("views.err.read", .{ v.land_path, "TwinLaidOutDifferently" });
         }
         if (view != null) made += 1;
     }
@@ -4851,14 +4908,14 @@ fn kitShadowFolder(ctx: *bk_tool.Context, sprite_tool: []const u8, work: []const
         const stand_in: Image = .{ .width = size[0], .height = size[1], .pixels = try arena.alloc([4]u8, shadow.pixels.len) };
         @memset(stand_in.pixels, .{ 0, 0, 0, 0 });
         stand_in.pixels[off] = .{ 255, 255, 255, 255 };
-        try kitCompose(ctx, sprite_tool, work, state, stand_in, shadow, null, canvas, stats, null, what);
+        try kitCompose(ctx, sprite_tool, work, state, stand_in, shadow, null, canvas, stats, null, null, what);
         dropPack(ctx, work, state);
     };
     for (shown) |view| {
         const picture = onCanvas(arena, view.picture, view.zero, zero, size, true) catch |err| return ctx.failKey("views.err.read", .{ view.path, @errorName(err) });
         const shadow = onCanvas(arena, view.shadow, view.shadow_zero, zero, size, false) catch |err| return ctx.failKey("views.err.read", .{ view.shadow_path, @errorName(err) });
         keepShadow(picture, shadow);
-        try kitCompose(ctx, sprite_tool, work, view.state, picture, shadow, null, canvas, stats, null, view.shadow_path);
+        try kitCompose(ctx, sprite_tool, work, view.state, picture, shadow, null, canvas, stats, null, null, view.shadow_path);
         dropPack(ctx, work, view.state);
     }
     try kitInstall(ctx, work, folder);
@@ -5004,7 +5061,21 @@ fn kitCommand(ctx: *bk_tool.Context, kit_arg: []const u8, dir_arg: []const u8, t
                 image.* = formats.readRgbaPng(arena, try readFile(ctx, path)) catch |err| return ctx.failKey("views.err.read", .{ path, @errorName(err) });
                 if (image.width != p.size[0] or image.height != p.size[1]) return ctx.failKey("views.err.read", .{ path, "SizeNotViewsJson" });
             }
-            try shown.append(arena, .{ .state = state, .path = picture_path, .picture = images[0], .zero = placed[0].zero, .shadow_path = shadow_path, .shadow = images[1], .shadow_zero = placed[1].zero });
+            // The turn's twin (KitView.land): one for all four lights, as the
+            // land lies where it lies under every sun.
+            var land_path: []const u8 = "";
+            var land: ?Image = null;
+            if (of_turn.object.get("t")) |twin| {
+                land_path = try std.fs.path.join(arena, &.{ kit, try std.fmt.allocPrint(arena, "{s}_{d}_t.png", .{ state, turn }) });
+                const at = std.json.parseFromValueLeaky(Placed, arena, twin, .{ .ignore_unknown_fields = true }) catch |err|
+                    return ctx.failKey("views.err.read", .{ land_path, @errorName(err) });
+                try depFile(ctx, land_path);
+                land = formats.readRgbaPng(arena, try readFile(ctx, land_path)) catch |err| return ctx.failKey("views.err.read", .{ land_path, @errorName(err) });
+                if (land.?.width != at.size[0] or land.?.height != at.size[1]) return ctx.failKey("views.err.read", .{ land_path, "SizeNotViewsJson" });
+                if (at.size[0] != placed[0].size[0] or at.size[1] != placed[0].size[1] or at.zero[0] != placed[0].zero[0] or at.zero[1] != placed[0].zero[1])
+                    return ctx.failKey("views.err.read", .{ land_path, "TwinNotPlacedAsThePicture" });
+            }
+            try shown.append(arena, .{ .state = state, .path = picture_path, .picture = images[0], .zero = placed[0].zero, .shadow_path = shadow_path, .shadow = images[1], .shadow_zero = placed[1].zero, .land_path = land_path, .land = land });
         }
         pictures += try kitFolder(ctx, sprite_tool, work, try std.fs.path.join(arena, &.{ out, try kitPictureFolder(arena, name, turn, light) }), shown.items);
         if (turn + light != 0)

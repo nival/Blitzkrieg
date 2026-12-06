@@ -221,6 +221,11 @@ GfxGpuResult gfxgpu_readback(GfxGpuRenderer *, GfxGpuReadbackInfo *);
 /* The last captured frame as presented (scene and overlay), at drawable
    size, in the swapchain's byte order. GFXGPU_UNSUPPORTED before a capture. */
 GfxGpuResult gfxgpu_readback_frame(GfxGpuRenderer *, GfxGpuReadbackInfo *);
+/* Copies the scene as drawn so far in this frame for the land of the standing
+   cliffs (effect 306): the Scene asks once the terrain's tiles are drawn.
+   GFXGPU_UNSUPPORTED without a scene texture, GFXGPU_INVALID_STATE before
+   the frame's first clear. */
+GfxGpuResult gfxgpu_copy_ground(GfxGpuRenderer *);
 
 #ifdef __cplusplus
 }

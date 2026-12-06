@@ -191,7 +191,7 @@ public:
 	virtual float STDCALL GetHeight( const CVec2 &vPos );
 	virtual bool STDCALL Draw( ICamera *pCamera );
 	virtual bool STDCALL DrawWarFog();
-	virtual bool STDCALL DrawVectorObjects();
+	virtual bool STDCALL DrawVectorObjects( bool bRoads, bool bRivers );
 	virtual bool STDCALL DrawMarkers();
 	virtual void STDCALL DrawBorder( DWORD dwColor, int nTiles, bool bUseFog );
 	virtual void STDCALL SetWarFog( struct SAIVisInfo *vises, int nNumVises );

@@ -111,6 +111,13 @@ pub const Renderer = struct {
     present_mode: sdl.PresentMode = .vsync,
     scene_texture: ?*sdl.GpuTexture = null,
     scene_depth: ?*sdl.GpuTexture = null,
+    // The frame's ground as it stood when the Scene asked for a copy
+    // (copyGround, after the terrain's tiles and roads): what the land behind a
+    // standing cliff shows (effects 306 and 307, land.hlsl). Made at the first
+    // copy, as large as the scene; ground_ready says the frame being drawn has
+    // taken one.
+    ground_texture: ?*sdl.GpuTexture = null,
+    ground_ready: bool = false,
     overlay: ?Overlay = null,
     // A capture composes the next frame (scene and overlay) into
     // capture_texture instead of the swapchain and then copies it across, so
@@ -365,7 +372,7 @@ pub const Renderer = struct {
 
     // Which vertex shader a draw needs. The two "nocolor" entry points exist for
     // vertex formats that carry no GFXFVF_DIFFUSE.
-    pub const ShaderVariant = enum(u3) { untextured = 0, untextured_nocolor = 1, textured = 2, textured_nocolor = 3, textured_dual = 4, untextured_specular = 5, textured_specular = 6, textured_text = 7 };
+    pub const ShaderVariant = enum(u4) { untextured = 0, untextured_nocolor = 1, textured = 2, textured_nocolor = 3, textured_dual = 4, untextured_specular = 5, textured_specular = 6, textured_text = 7, textured_land = 8, textured_land_ground = 9 };
 
     fn variantEffect(variant: ShaderVariant) []const u8 {
         return switch (variant) {
@@ -377,6 +384,8 @@ pub const Renderer = struct {
             .untextured_specular => "untextured_specular",
             .textured_specular => "textured_specular",
             .textured_text => "text",
+            .textured_land => "land",
+            .textured_land_ground => "land_ground",
         };
     }
     fn variantVertexEntry(variant: ShaderVariant) [:0]const u8 {
@@ -388,7 +397,7 @@ pub const Renderer = struct {
             .textured_dual => "vs_textured_dual",
             .untextured_specular => "vs_untextured_specular",
             .textured_specular => "vs_textured_specular",
-            .textured_text => "vs_textured",
+            .textured_text, .textured_land, .textured_land_ground => "vs_textured",
         };
     }
     // The nocolor variants reuse the base fragment entry point, so the blob
@@ -401,6 +410,8 @@ pub const Renderer = struct {
             .untextured_specular => "ps_untextured_specular",
             .textured_specular => "ps_textured_specular",
             .textured_text => "ps_text_r8",
+            .textured_land => "ps_land",
+            .textured_land_ground => "ps_land_ground",
         };
     }
     fn variantSamplerCount(variant: ShaderVariant) u32 {
@@ -408,6 +419,8 @@ pub const Renderer = struct {
             .untextured, .untextured_nocolor, .untextured_specular => 0,
             .textured, .textured_nocolor, .textured_specular, .textured_text => 1,
             .textured_dual => 2,
+            // The picture, its twin and the frame's ground (land.hlsl).
+            .textured_land, .textured_land_ground => 3,
         };
     }
 
@@ -468,6 +481,7 @@ pub const Renderer = struct {
             while (texture_iterator.next()) |texture| sdl.releaseTexture(gpu_device, texture.gpu);
             if (self.scene_texture) |texture| sdl.releaseTexture(gpu_device, texture);
             if (self.scene_depth) |texture| sdl.releaseTexture(gpu_device, texture);
+            if (self.ground_texture) |texture| sdl.releaseTexture(gpu_device, texture);
             if (self.capture_texture) |texture| sdl.releaseTexture(gpu_device, texture);
             var pipeline_iterator = self.pipelines.valueIterator();
             while (pipeline_iterator.next()) |pipeline| sdl.c.SDL_ReleaseGPUGraphicsPipeline(gpu_device, @ptrCast(@alignCast(pipeline.*)));
@@ -571,6 +585,10 @@ pub const Renderer = struct {
         const gpu_device: *sdl.GpuDevice = @ptrCast(@alignCast(device.handle.?));
         if (self.scene_texture) |texture| sdl.releaseTexture(gpu_device, texture);
         if (self.scene_depth) |texture| sdl.releaseTexture(gpu_device, texture);
+        // The ground copy is as large as the scene: the next copy makes it anew.
+        if (self.ground_texture) |texture| sdl.releaseTexture(gpu_device, texture);
+        self.ground_texture = null;
+        self.ground_ready = false;
         self.scene_texture = null;
         self.scene_depth = null;
         self.scene_texture = sdl.createColorTexture(gpu_device, @intCast(self.swapchain_format), width, height) orelse return error.SceneTextureCreateFailed;
@@ -586,6 +604,7 @@ pub const Renderer = struct {
         const device = &(self.device orelse return error.NoDevice);
         const window = self.window orelse return error.NoWindow;
         if (self.frame.state != .idle) return error.InvalidState;
+        self.ground_ready = false;
         // Validate/create a pipeline before acquiring a swapchain texture.
         // SDL_GPU cannot cancel a command buffer after acquisition, so a
         // pipeline failure must happen before the frame enters that state.
@@ -667,6 +686,36 @@ pub const Renderer = struct {
             return error.InvalidState;
         };
         self.frame.render_pass = render_pass;
+    }
+
+    // Copies the scene as it is drawn so far into the ground texture, for the
+    // draws of this frame under effects 306 and 307. A blit is a pass of its own
+    // on the command buffer, so the scene's pass ends for it and begins again
+    // keeping colour, depth and stencil as they are.
+    pub fn copyGround(self: *Renderer) !void {
+        const scene = self.scene_texture orelse return error.GroundCopyUnavailable;
+        const depth = self.scene_depth orelse return error.GroundCopyUnavailable;
+        if (self.frame.state != .pass_active) return error.InvalidState;
+        const device = &(self.device orelse return error.NoDevice);
+        const gpu_device: *sdl.GpuDevice = @ptrCast(@alignCast(device.handle.?));
+        const command: *sdl.GpuCommandBuffer = @ptrCast(@alignCast(self.frame.command_buffer orelse return error.InvalidState));
+        const pass = self.frame.render_pass orelse return error.InvalidState;
+        const ground = self.ground_texture orelse made: {
+            const texture = sdl.createColorTexture(gpu_device, @intCast(self.swapchain_format), self.scene_width, self.scene_height) orelse return error.GroundTextureCreateFailed;
+            self.ground_texture = texture;
+            break :made texture;
+        };
+        device.api.end_render_pass(pass);
+        self.frame.render_pass = null;
+        self.frame.endPass() catch return error.InvalidState;
+        sdl.blitTextureCopy(command, scene, ground, self.scene_width, self.scene_height);
+        const resumed = sdl.resumeColorDepthPass(command, scene, depth) orelse return error.RenderPassFailed;
+        self.frame.beginPass() catch {
+            sdl.endRenderPass(resumed);
+            return error.InvalidState;
+        };
+        self.frame.render_pass = @ptrCast(resumed);
+        self.ground_ready = true;
     }
 
     pub fn setViewport(self: *Renderer, viewport: ViewportState) !void {
@@ -1399,14 +1448,18 @@ pub const Renderer = struct {
         // quads are always built that way.
         const text = textured and !dual and specular == null and diffuse != null and
             if (effects.find(self.shade_effect)) |spec| spec.shader_effect == .text else false;
+        // A standing cliff's picture with its twin and the frame's ground both at
+        // hand (landForFormat, which bindDrawState asks as well).
+        const land = want_texture and self.landForFormat(fvf) != null;
+        const land_ground = land and effects.find(self.shade_effect).?.shader_effect == .land_ground;
         const key = pipelineCacheKey(fvf, textured, blend_mode, dual, self.topology, depth) |
             (@as(u64, @intFromBool(specular != null)) << 47) | (@as(u64, @intFromBool(self.wireframe)) << 48) |
-            (@as(u64, @intFromBool(text)) << 49);
+            (@as(u64, @intFromBool(text)) << 49) | (@as(u64, @intFromBool(land)) << 50) | (@as(u64, @intFromBool(land_ground)) << 51);
         if (self.pipelines.get(key)) |pipeline| return pipeline;
         const variant: ShaderVariant = if (dual)
             .textured_dual
         else if (textured)
-            (if (text) .textured_text else if (specular != null) .textured_specular else if (diffuse != null) .textured else .textured_nocolor)
+            (if (land_ground) .textured_land_ground else if (land) .textured_land else if (text) .textured_text else if (specular != null) .textured_specular else if (diffuse != null) .textured else .textured_nocolor)
         else
             (if (specular != null) .untextured_specular else if (diffuse != null) .untextured else .untextured_nocolor);
         const shaders = try self.ensureShaders(variant);
@@ -1485,6 +1538,42 @@ pub const Renderer = struct {
         return self.bound_textures[1];
     }
 
+    // The twin of the picture a draw under effect 306 or 307 shows, where the
+    // draw can show the frame's ground on the picture's land: the twin is bound
+    // to stage 1, this frame has its ground copy, and the vertices carry a
+    // colour and a texcoord and no specular in use (a sprite's own format).
+    // Anywhere else the draw is effect 3's and the picture shows its land as
+    // painted.
+    fn landForFormat(self: *const Renderer, fvf: u32) ?u64 {
+        const spec = effects.find(self.shade_effect) orelse return null;
+        if ((spec.shader_effect != .land and spec.shader_effect != .land_ground) or !self.ground_ready or self.ground_texture == null or self.bound_textures[0] == null) return null;
+        const twin = self.bound_textures[1] orelse return null;
+        const layout = vertex_layout.decodeFvf(fvf) catch return null;
+        if (vertex_layout.find(layout, .texcoord, 0) == null or vertex_layout.find(layout, .diffuse, 5) == null) return null;
+        if (self.specular_enabled and vertex_layout.find(layout, .specular, 6) != null) return null;
+        return twin;
+    }
+
+    // Binds what the fragment stage samples for a draw of a buffer of format fvf.
+    fn bindDrawSamplers(self: *Renderer, pass: *sdl.GpuRenderPass, fvf: u32) !void {
+        const texture_id = self.bound_textures[0] orelse return;
+        const texture = self.textures.get(texture_id) orelse return error.InvalidTexture;
+        const sampler = if (self.use_linear_sampler) self.linear_sampler else self.sampler;
+        const sampler_handle = sampler orelse return error.SamplerMissing;
+        if (self.landForFormat(fvf)) |twin_id| {
+            // The twin's codes and the ground's pixels are read as they are.
+            const twin = self.textures.get(twin_id) orelse return error.InvalidTexture;
+            const point = self.sampler orelse return error.SamplerMissing;
+            sdl.bindFragmentSamplers3(pass, texture.gpu, sampler_handle, twin.gpu, self.ground_texture.?, point);
+        } else if (self.dualTextureActive()) |second_id| {
+            // A pipeline built for two samplers must have both bound.
+            const second = self.textures.get(second_id) orelse return error.InvalidTexture;
+            sdl.bindFragmentSamplers2(pass, texture.gpu, second.gpu, sampler_handle);
+        } else {
+            sdl.bindFragmentSampler(pass, texture.gpu, sampler_handle);
+        }
+    }
+
     // The colour a draw modulates by. Lit draws fold in the material because
     // that is where their diffuse lives; unlit ones keep the draw colour alone.
     fn effectiveDrawColor(self: *const Renderer) [4]f32 {
@@ -1538,18 +1627,7 @@ pub const Renderer = struct {
         const pipeline = try self.pipelineForDraw(buffer);
         try self.pushDrawUniforms(buffer.format);
         sdl.bindPipeline(@ptrCast(@alignCast(pass)), @ptrCast(@alignCast(pipeline)));
-        if (self.bound_textures[0]) |texture_id| {
-            const texture = self.textures.get(texture_id) orelse return error.InvalidTexture;
-            const sampler = if (self.use_linear_sampler) self.linear_sampler else self.sampler;
-            const sampler_handle = sampler orelse return error.SamplerMissing;
-            // A pipeline built for two samplers must have both bound.
-            if (self.dualTextureActive()) |second_id| {
-                const second = self.textures.get(second_id) orelse return error.InvalidTexture;
-                sdl.bindFragmentSamplers2(@ptrCast(@alignCast(pass)), texture.gpu, second.gpu, sampler_handle);
-            } else {
-                sdl.bindFragmentSampler(@ptrCast(@alignCast(pass)), texture.gpu, sampler_handle);
-            }
-        }
+        try self.bindDrawSamplers(@ptrCast(@alignCast(pass)), if (buffer.format != 0) buffer.format else default_fvf);
         if (self.viewport) |viewport| sdl.setViewport(@ptrCast(@alignCast(pass)), viewport.x, viewport.y, viewport.width, viewport.height, viewport.min_depth, viewport.max_depth);
         return pass;
     }
@@ -1599,18 +1677,7 @@ pub const Renderer = struct {
         const pipeline = try self.pipelineForDraw(vertex_buffer);
         try self.pushDrawUniforms(vertex_buffer.format);
         sdl.bindPipeline(@ptrCast(@alignCast(pass)), @ptrCast(@alignCast(pipeline)));
-        if (self.bound_textures[0]) |texture_id| {
-            const texture = self.textures.get(texture_id) orelse return error.InvalidTexture;
-            const sampler = if (self.use_linear_sampler) self.linear_sampler else self.sampler;
-            const sampler_handle = sampler orelse return error.SamplerMissing;
-            // A pipeline built for two samplers must have both bound.
-            if (self.dualTextureActive()) |second_id| {
-                const second = self.textures.get(second_id) orelse return error.InvalidTexture;
-                sdl.bindFragmentSamplers2(@ptrCast(@alignCast(pass)), texture.gpu, second.gpu, sampler_handle);
-            } else {
-                sdl.bindFragmentSampler(@ptrCast(@alignCast(pass)), texture.gpu, sampler_handle);
-            }
-        }
+        try self.bindDrawSamplers(@ptrCast(@alignCast(pass)), if (vertex_buffer.format != 0) vertex_buffer.format else default_fvf);
         if (self.viewport) |viewport| sdl.setViewport(@ptrCast(@alignCast(pass)), viewport.x, viewport.y, viewport.width, viewport.height, viewport.min_depth, viewport.max_depth);
         sdl.bindVertexBuffer(@ptrCast(@alignCast(pass)), vertex_buffer.gpu, 0);
         if (!sdl.bindIndexBuffer(@ptrCast(@alignCast(pass)), buffer.gpu, 0, index_size)) return error.InvalidDraw;
@@ -1885,7 +1952,7 @@ test "every shader variant has a slot and a name" {
         try std.testing.expect(Renderer.variantEffect(variant).len > 0);
         try std.testing.expect(Renderer.variantVertexEntry(variant).len > 0);
         try std.testing.expect(Renderer.variantFragmentEntry(variant).len > 0);
-        try std.testing.expect(Renderer.variantSamplerCount(variant) <= 2);
+        try std.testing.expect(Renderer.variantSamplerCount(variant) <= 3);
     }
 }
 

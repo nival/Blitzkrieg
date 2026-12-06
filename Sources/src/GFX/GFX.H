@@ -238,5 +238,13 @@ interface IGFX : public IRefCount
 	// inside a frame, or, for the read, before a frame was kept.
 	virtual bool STDCALL CaptureNextFrame( bool bCapture ) = 0;
 	virtual bool STDCALL ReadCapturedFrame( interface IImage *pImage ) = 0;
+	// Keeps the scene as it is drawn so far in this frame as the frame's
+	// ground, for the draws that follow under shading effects 306 and 307: a
+	// standing cliff's picture (stage 0) with its twin (stage 1), whose land
+	// then shows that ground instead of its painted grass (the Remastered
+	// views; the Scene asks once the terrain's tiles and roads are drawn).
+	// False when the renderer cannot (the legacy D3D engine), and such a draw
+	// is then effect 3's.
+	virtual bool STDCALL CopyGround() = 0;
 };
 #endif // __GFX_H__

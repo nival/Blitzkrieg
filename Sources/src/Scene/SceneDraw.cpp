@@ -27,6 +27,19 @@
 // texel so the linear kernel stays inside its own atlas frame. The flag marks
 // the pass; at whole-number zooms nothing changes.
 static bool g_bShadowSpritePass = false;
+// A frame whose ground the renderer has kept (IGFX::CopyGround, CScene::Draw)
+// draws a picture with a twin (SBasicSpriteInfo::pLandTexture, a standing
+// cliff's) twice. 1, the ground pass (CScene::DrawLands, shading effect 307):
+// its land alone, as the kept ground, before anything is laid on the ground,
+// so the land covers the river behind the cliff and takes shadows and marks
+// as the ground does. 2, the objects' passes (effect 306): the picture
+// without that land, but for the land before the cliff's wall, which hides
+// what stands beyond the wall. 0: any other pass, and a frame without its
+// ground, where the picture shows its land as painted. Review 2026-12-05:
+// "Is it possible to just take the texture of the patches so we do not see a
+// difference."
+static int g_nLandPass = 0;
+extern bool g_bLandTwinSeen;						// SpriteVisObj.cpp
 template <class TYPE>
 class CRawBuffer
 {
@@ -307,6 +320,7 @@ void CScene::Draw( ICamera *pCamera )
 	fZBias2 = vecZ2.z - vecZ1.z;
 	if ( bEnableDepthComplexity )
 		pGFX->SetShadingEffect( 300 );
+	bool bGroundKept = false;
 	if ( bEnableTerrain && pTerrain )
 	{
 		NTurnTrace::CScope scope( "terrain" );
@@ -317,7 +331,17 @@ void CScene::Draw( ICamera *pCamera )
 		pGFX->RestoreTransform();
 		if ( bScaleGameplayProjection )
 			pGFX->SetProjectionTransform( matGameplayProjection );
-		pTerrain->DrawVectorObjects();
+		// The ground as the terrain's tiles and roads make it, before the
+		// rivers are laid on it: what the land raised behind a standing cliff
+		// shows (g_nLandPass). Nothing is kept while no picture has had a twin
+		// (the 2003 data has none).
+		// BK_NO_RIVERS leaves the rivers out, so that a shot with objects and
+		// units switched off is that ground: what a harness holds the land
+		// against.
+		static const bool bNoRivers = getenv( "BK_NO_RIVERS" ) != 0;
+		pTerrain->DrawVectorObjects( true, false );
+		bGroundKept = g_bLandTwinSeen && pGFX->CopyGround();
+		pTerrain->DrawVectorObjects( false, !bNoRivers );
 		pTerrain->DrawMarkers();
 	}
 	if ( pDrawVisitor == 0 )
@@ -348,6 +372,17 @@ void CScene::Draw( ICamera *pCamera )
 	if ( bEnableObjects )
 	{
 		SetupScreenDirectTransform( pGFX, matScreenProjection, bScaleGameplayProjection );
+		if ( bGroundKept )
+		{
+			// The standing cliffs' land first (g_nLandPass 1): it is ground.
+			pGFX->SetDepthBufferMode( GFXDB_NONE );
+			pGFX->SetShadingEffect( 3 );
+			g_nLandPass = 1;
+			DrawLands( pDrawVisitor->spriteBuildings );
+			DrawLands( pDrawVisitor->sprites );
+			g_nLandPass = 0;
+			pGFX->SetDepthBufferMode( GFXDB_USE_Z );
+		}
 		if ( !pDrawVisitor->terraObjects.empty() )
 		{
 			pGFX->SetDepthBufferMode( GFXDB_NONE );
@@ -461,6 +496,7 @@ void CScene::Draw( ICamera *pCamera )
 	if ( bEnableObjects )
 	{
 		SetupScreenDirectTransform( pGFX, matScreenProjection, bScaleGameplayProjection );
+		g_nLandPass = bGroundKept ? 2 : 0;
 		if ( !pDrawVisitor->spriteBuildings.empty() )
 		{
 			pGFX->SetShadingEffect( 3 );
@@ -471,6 +507,7 @@ void CScene::Draw( ICamera *pCamera )
 			pGFX->SetShadingEffect( 3 );
 			DrawSprites( pDrawVisitor->sprites );
 		}
+		g_nLandPass = 0;
 		if ( !pDrawVisitor->icons.empty() )
 		{
 			pGFX->SetDepthBufferMode( GFXDB_NONE );
@@ -862,6 +899,20 @@ typedef SGFXTLVertex SSpriteVertex;
 #endif // _USE_HWTL
 static CRawBuffer<SSpriteVertex> drawvertices;
 static CRawBuffer<WORD> drawindices;
+// The squares gathered of the packs that share pFirst's picture, drawn: with
+// its twin where it has one and the pass has the frame's ground (g_nLandPass:
+// effect 307 or 306, clones of the objects' own 3 it goes back to).
+static bool DrawPackTemp( IGFX *pGFX, const SBasicSpriteInfo *pFirst )
+{
+	if ( g_nLandPass == 0 || pFirst->pLandTexture == 0 )
+		return DrawTemp( pGFX, drawvertices, drawindices );
+	pGFX->SetTexture( 1, pFirst->pLandTexture );
+	pGFX->SetShadingEffect( g_nLandPass == 1 ? 307 : 306 );
+	const bool bDrawn = DrawTemp( pGFX, drawvertices, drawindices );
+	pGFX->SetShadingEffect( 3 );
+	pGFX->SetTexture( 1, 0 );
+	return bDrawn;
+}
 class CNormalDepthCalculator
 {
 	const float fZBias;
@@ -1243,7 +1294,7 @@ bool DrawComplexSpritesPack( const std::vector<const SComplexSpriteInfo*> &sprit
 				_control87( _RC_NEAR, _MCW_RC );
 				pGFX->EnableSpecular( dwSpecularCheck != 0xff000000 );
 				pGFX->SetTexture( 0, sprites[0]->pTexture );
-				DrawTemp( pGFX, drawvertices, drawindices );
+				DrawPackTemp( pGFX, sprites[0] );
 				_control87( _RC_CHOP, _MCW_RC );
 				drawvertices.resize( 0 );
 				drawvertices.reserve( nNumSquares * 4 );
@@ -1270,7 +1321,7 @@ bool DrawComplexSpritesPack( const std::vector<const SComplexSpriteInfo*> &sprit
 			}
 		}
 	}
-	return DrawTemp( pGFX, drawvertices, drawindices );
+	return DrawPackTemp( pGFX, sprites[0] );
 }
 void CScene::DrawSprites( CSpriteVisList &sprites )
 {
@@ -1278,6 +1329,22 @@ void CScene::DrawSprites( CSpriteVisList &sprites )
 		return;
 	const CTRect<float> rcScreen = pGFX->GetScreenRect();
 	::DrawSprites( sprites, CNormalDepthCalculator(fZBias, fZBias2, NSceneScreenScale::GetGameplayScale(rcScreen)), rcScreen, pGFX );
+}
+// The ground pass of the pictures with a twin among sprites (g_nLandPass 1),
+// one picture a draw: they are few, and each is laid where the objects' pass
+// lays it again.
+void CScene::DrawLands( CSpriteVisList &sprites )
+{
+	const CTRect<float> rcScreen = pGFX->GetScreenRect();
+	const CNormalDepthCalculator calculator( fZBias, fZBias2, NSceneScreenScale::GetGameplayScale(rcScreen) );
+	std::vector<const SComplexSpriteInfo*> one( 1 );
+	for ( CSpriteVisList::const_iterator it = sprites.begin(); it != sprites.end(); ++it )
+	{
+		if ( (*it)->type != SBasicSpriteInfo::TYPE_COMPLEX_SPRITE || (*it)->pLandTexture == 0 )
+			continue;
+		one[0] = static_cast<const SComplexSpriteInfo*>( *it );
+		DrawComplexSpritesPack( one, calculator, rcScreen, pGFX );
+	}
 }
 void CScene::DrawTerraObjects( CSpriteVisList &sprites )
 {

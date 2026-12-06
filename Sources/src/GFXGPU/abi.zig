@@ -615,6 +615,22 @@ pub fn gfxgpu_readback_frame(handle: ?*RendererHandle, info: ?*ReadbackInfo) cal
     return errors.ok;
 }
 
+// The frame's ground for the land of the standing cliffs (Renderer.copyGround):
+// asked for by the Scene once the terrain's tiles are drawn. Unsupported where
+// the scene has no texture of its own to copy.
+pub fn gfxgpu_copy_ground(handle: ?*RendererHandle) callconv(.c) Result {
+    const renderer = withRenderer(handle) orelse return errors.invalid_handle;
+    renderer.copyGround() catch |err| {
+        renderer.last_error = @errorName(err);
+        return switch (err) {
+            error.GroundCopyUnavailable => errors.unsupported,
+            error.InvalidState => errors.invalid_state,
+            error.NoDevice, error.GroundTextureCreateFailed, error.RenderPassFailed => errors.sdl_error,
+        };
+    };
+    return errors.ok;
+}
+
 const api = Api{
     .abi_version = abi_version,
     .struct_size = @sizeOf(Api),

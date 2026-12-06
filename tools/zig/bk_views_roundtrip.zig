@@ -104,6 +104,19 @@ fn roundTrip(arena: std.mem.Allocator, io: std.Io, views: []const u8, sprite: []
                 _ = try kitShadow(arena, io, kit_dir, name, pack, a, building.anchor);
             }
         }
+        // A state's twin (`<state>t`, bk-views' KitView.land) is its picture in
+        // the land's code: the kit view's twin, and the two packs composed with
+        // the foot line of the picture without the land that hides nothing.
+        var foot_picture: ?[]const u8 = null;
+        const twin = try picturePath(arena, a, pack, "t");
+        const has_twin = if (std.Io.Dir.cwd().access(io, twin, .{})) |_| true else |_| false;
+        if (has_twin) {
+            if (kit) |kit_dir| try kitTwin(arena, io, kit_dir, name, pack, a, building.anchor);
+            const own = try bk_views.readStoredPng(arena, try std.Io.Dir.cwd().readFileAlloc(io, try picturePath(arena, a, pack, ""), arena, .limited(256 * 1024 * 1024)));
+            const code = try bk_views.readStoredPng(arena, try std.Io.Dir.cwd().readFileAlloc(io, twin, arena, .limited(256 * 1024 * 1024)));
+            foot_picture = try std.fs.path.join(arena, &.{ work, name, try std.fmt.allocPrint(arena, "{s}_foot.png", .{pack}) });
+            try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = foot_picture.?, .data = try bk_views.writePng(arena, try bk_views.landFoot(arena, own, code)) });
+        }
         // compose-pack needs a shadow; a state without one (a pillbox) gets
         // a stand-in covering the canvas, whose pack is not compared.
         var shadow = try picturePath(arena, a, pack, "s");
@@ -123,9 +136,24 @@ fn roundTrip(arena: std.mem.Allocator, io: std.Io, views: []const u8, sprite: []
         });
         if (pass.len > 0) try argv.appendSlice(arena, &.{ "--pass", pass, "--locked", locked });
         if (foot) |f| try argv.appendSlice(arena, &.{ "--foot", f });
+        if (foot_picture) |f| try argv.appendSlice(arena, &.{ "--foot-picture", f });
         const noise = try picturePath(arena, a, pack, "g");
         if (std.Io.Dir.cwd().access(io, noise, .{})) |_| try argv.appendSlice(arena, &.{ "--noise", noise }) else |_| {}
         _ = try runTool(arena, io, argv.items);
+        if (has_twin) {
+            // The twin again, as bk-views kit composes it: the picture's
+            // shadow, zero, grid and foot; its own shadow pack is not kept.
+            var twin_argv: std.ArrayList([]const u8) = .empty;
+            const twin_pack = try std.fmt.allocPrint(arena, "{s}t", .{pack});
+            try twin_argv.appendSlice(arena, &.{ sprite, "compose-pack", twin, shadow, try std.fs.path.join(arena, &.{ b, twin_pack }), "--zero", zero, "--force", "--modules", modules });
+            if (pass.len > 0) try twin_argv.appendSlice(arena, &.{ "--pass", pass, "--locked", locked });
+            if (foot) |f| try twin_argv.appendSlice(arena, &.{ "--foot", f });
+            if (foot_picture) |f| try twin_argv.appendSlice(arena, &.{ "--foot-picture", f });
+            _ = try runTool(arena, io, twin_argv.items);
+            for ([_][]const u8{ "s.san", "s_c.dds", "s_h.dds", "s_l.dds", "_c.dds", "_l.dds" }) |suffix| {
+                std.Io.Dir.cwd().deleteFile(io, try std.fmt.allocPrint(arena, "{s}{s}", .{ try std.fs.path.join(arena, &.{ b, twin_pack }), suffix })) catch {};
+            }
+        }
         if (std.mem.endsWith(u8, shadow, "_stand_in.png")) for ([_][]const u8{ ".san", "_c.dds", "_h.dds", "_l.dds" }) |suffix| {
             std.Io.Dir.cwd().deleteFile(io, try std.fmt.allocPrint(arena, "{s}s{s}", .{ try std.fs.path.join(arena, &.{ b, pack }), suffix })) catch {};
         };
@@ -256,6 +284,50 @@ fn kitPicture(arena: std.mem.Allocator, io: std.Io, kit: []const u8, name: []con
     if (opaque_pixels == 0 or missing + extra + recoloured != 0)
         differ("{s}/{s}: its picture is not the kit view {s} laid zero on zero: of {d} pixels {d} missing, {d} recoloured, and {d} that are not the view's", .{ name, state, fixture_path, opaque_pixels, missing, recoloured, extra });
     return true;
+}
+
+/// That the folder's decomposed twin of `state` (a/, `<state>t`, its zero
+/// cross at `anchor`) is the kit views' twin of the folder's turn
+/// (`<state>_<turn>_t.png`, views.json `t`) laid zero on zero, code for code.
+fn kitTwin(arena: std.mem.Allocator, io: std.Io, kit: []const u8, name: []const u8, state: []const u8, a: []const u8, anchor: [2]i32) !void {
+    const cwd = std.Io.Dir.cwd();
+    const folder = kitFolder(name);
+    const path = try std.fs.path.join(arena, &.{ kit, try std.fmt.allocPrint(arena, "{s}_{d}_t.png", .{ state, folder.turn }) });
+    const views_json = try cwd.readFileAlloc(io, try std.fs.path.join(arena, &.{ kit, "views.json" }), arena, .limited(16 * 1024 * 1024));
+    const parsed = try std.json.parseFromSliceLeaky(std.json.Value, arena, views_json, .{});
+    const Placed = struct { zero: [2]i32 };
+    const placed: ?Placed = found: {
+        const states = parsed.object.get("states") orelse break :found null;
+        const turns = states.object.get(state) orelse break :found null;
+        const of_turn = turns.object.get(try std.fmt.allocPrint(arena, "{d}", .{folder.turn})) orelse break :found null;
+        const t = of_turn.object.get("t") orelse break :found null;
+        break :found std.json.parseFromValueLeaky(Placed, arena, t, .{ .ignore_unknown_fields = true }) catch null;
+    };
+    if (placed == null) return differ("{s}/{s}t: the kit views {s} hold no twin of its turn", .{ name, state, kit });
+    const fixture = bk_views.readRgbaPng(arena, cwd.readFileAlloc(io, path, arena, .limited(256 * 1024 * 1024)) catch return differ("{s}/{s}t: no {s}", .{ name, state, path })) catch
+        return differ("{s}/{s}t: {s} is no picture", .{ name, state, path });
+    const read = try bk_views.readStoredPng(arena, try cwd.readFileAlloc(io, try picturePath(arena, a, state, "t"), arena, .limited(256 * 1024 * 1024)));
+    var other: usize = 0;
+    var pixels: usize = 0;
+    for (0..fixture.height) |y| for (0..fixture.width) |x| {
+        const want = fixture.pixels[y * fixture.width + x];
+        if (want[3] < 128) continue;
+        pixels += 1;
+        const px = @as(i64, @intCast(x)) - placed.?.zero[0] + anchor[0];
+        const py = @as(i64, @intCast(y)) - placed.?.zero[1] + anchor[1];
+        if (px < 0 or py < 0 or px >= read.width or py >= read.height) {
+            other += 1;
+            continue;
+        }
+        const got = read.pixels[@as(usize, @intCast(py)) * read.width + @as(usize, @intCast(px))];
+        if (got[3] < 128 or !std.mem.eql(u8, got[0..3], want[0..3])) other += 1;
+    };
+    var covered: usize = 0;
+    for (read.pixels) |p| {
+        if (p[3] != 0) covered += 1;
+    }
+    if (pixels == 0 or other != 0 or covered != pixels)
+        differ("{s}/{s}t: its twin is not the kit views' {s} laid zero on zero: of {d} pixels {d} differ, and it covers {d}", .{ name, state, path, pixels, other, covered });
 }
 
 /// Whether the kit views hold `state`, and if so that the folder's decomposed

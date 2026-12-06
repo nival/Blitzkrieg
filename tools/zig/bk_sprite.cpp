@@ -47,7 +47,7 @@ static std::string UsageText()
 {
 	return std::string( "usage: bk-sprite compose <desc-dir> <out-name> [--force] [--modules <dir>]\n" )
 		+ "       bk-sprite compose-pack <sprite> <shadow> <out-name> --zero <x>,<y> [--noise <picture>]\n"
-		+ "                              [--pass <row>/<row>/... --locked <x>,<y>] [--foot intact|ruin] [--icon <tga>] [--force]\n"
+		+ "                              [--pass <row>/<row>/... --locked <x>,<y>] [--foot intact|ruin [--foot-picture <png>]] [--icon <tga>] [--force]\n"
 		+ "                              [--modules <dir>]\n"
 		+ "\n" + BK_T( "sprite.usage.compose" ) + "\n"
 		+ "\n" + BK_T( "sprite.usage.desc" ) + "\n"
@@ -378,14 +378,14 @@ static bool ParsePass( const std::string &szText, CArray2D<BYTE> *pPass )
 
 // compose-pack: the export's ComposePictures for one picture, into the folder of out.
 static std::string ComposePack( const fs::path &sprite, const fs::path &shadow, const fs::path &noise, const fs::path &icon, const fs::path &out,
-                                const CVec2 &zero, const CArray2D<BYTE> &pass, const CVec2 &locked, const int nFootDepth, std::string *pSummary )
+                                const CVec2 &zero, const CArray2D<BYTE> &pass, const CVec2 &locked, const int nFootDepth, const fs::path &foot, std::string *pSummary )
 {
 	NResourceModel::SExportContext context;
 	context.szStagingRoot = out.parent_path().string();
 	NResourceModel::SExportOutcome outcome;
 	const std::string szName = out.filename().string();
 	const NResourceModel::NImageExport::SGamma gamma{};
-	if ( !NResourceModel::NCompose::ComposeSingleObjectPack( context, gamma, GFXPF_ARGB1555, sprite.string(), shadow.string(), szName, zero, pass, locked, outcome, nFootDepth ) )
+	if ( !NResourceModel::NCompose::ComposeSingleObjectPack( context, gamma, GFXPF_ARGB1555, sprite.string(), shadow.string(), szName, zero, pass, locked, outcome, nFootDepth, foot.empty() ? std::string() : foot.string() ) )
 		return BkFormat( "sprite.err.pack", { outcome.szError } );
 	if ( !noise.empty() && !NResourceModel::NCompose::ComposeNoisePack( context, gamma, GFXPF_ARGB1555, sprite.string(), noise.string(), szName + "g", zero, outcome ) )
 		return BkFormat( "sprite.err.pack", { outcome.szError } );
@@ -398,14 +398,14 @@ static std::string ComposePack( const fs::path &sprite, const fs::path &shadow, 
 static int ComposePackMain( int argc, char *argv[] )
 {
 	std::vector<std::string> positional;
-	std::string szModules, szNoise, szZero, szPass, szLocked, szIcon, szFoot;
+	std::string szModules, szNoise, szZero, szPass, szLocked, szIcon, szFoot, szFootPicture;
 	bool bForce = false;
 	for ( int i = 2; i < argc; ++i )
 	{
 		const std::string szArg = argv[i];
 		std::string *pValue = szArg == "--modules" ? &szModules : szArg == "--noise" ? &szNoise : szArg == "--zero" ? &szZero :
 		                      szArg == "--pass" ? &szPass : szArg == "--locked" ? &szLocked : szArg == "--icon" ? &szIcon :
-		                      szArg == "--foot" ? &szFoot : nullptr;
+		                      szArg == "--foot" ? &szFoot : szArg == "--foot-picture" ? &szFootPicture : nullptr;
 		if ( szArg == "--force" ) bForce = true;
 		else if ( szArg.compare( 0, 2, "--" ) != 0 ) positional.push_back( szArg );
 		else if ( pValue != nullptr && i + 1 < argc ) *pValue = argv[++i];
@@ -419,6 +419,9 @@ static int ComposePackMain( int argc, char *argv[] )
 		return Usage();
 	if ( !szFoot.empty() && szFoot != "intact" && szFoot != "ruin" )
 		return Usage();
+	// A foot picture gives the line that --foot asks for.
+	if ( !szFootPicture.empty() && szFoot.empty() )
+		return Usage();
 	const int nFootDepth = szFoot == "intact" ? 1 : szFoot == "ruin" ? 2 : 0;
 	if ( !szPass.empty() && !ParsePass( szPass, &pass ) )
 		return Fail( BkFormat( "sprite.err.pass", { szPass } ) );
@@ -427,6 +430,7 @@ static int ComposePackMain( int argc, char *argv[] )
 	const fs::path shadow = NToolHost::InputPath( positional[1] );
 	const fs::path noise = szNoise.empty() ? fs::path() : NToolHost::InputPath( szNoise );
 	const fs::path icon = szIcon.empty() ? fs::path() : fs::absolute( NToolHost::InputPath( szIcon ) );
+	const fs::path foot = szFootPicture.empty() ? fs::path() : NToolHost::InputPath( szFootPicture );
 	const fs::path out = fs::absolute( NToolHost::InputPath( positional[2] ) );
 	const fs::path san = fs::path( out ) += ".san";
 	std::error_code ec;
@@ -442,7 +446,7 @@ static int ComposePackMain( int argc, char *argv[] )
 	std::string szSummary, szError;
 	try
 	{
-		szError = ComposePack( sprite, shadow, noise, icon, out, zero, pass, locked, nFootDepth, &szSummary );
+		szError = ComposePack( sprite, shadow, noise, icon, out, zero, pass, locked, nFootDepth, foot, &szSummary );
 	}
 	catch ( ... )
 	{

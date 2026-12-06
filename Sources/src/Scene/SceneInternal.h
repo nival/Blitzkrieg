@@ -303,6 +303,7 @@ class CScene : public IScene
 											 float fPatchesX, float fPatchesY, float fPatchSize, CPatchesList *pPatches );
 	void FormVisibilityLists( ICamera *pCamera, ISceneVisitor *pVisitor );
 	void DrawSprites( CSpriteVisList &sprites );
+	void DrawLands( CSpriteVisList &sprites );
 	void DrawTerraObjects( CSpriteVisList &terraObjects );
 	void DrawParticles( const CParticlesVisList &particles );
 	void DrawSingleParticlesPack( const CParticlesVisList &particles, int nNumParticles );

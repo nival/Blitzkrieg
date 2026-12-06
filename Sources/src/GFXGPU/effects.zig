@@ -14,7 +14,7 @@ pub const Family = enum {
     special,
 };
 
-pub const ShaderEffect = enum { textured, untextured, ui, text, unlit, unlit_textured, alpha_test, transparent_multiply, transparent_alpha, transparent_additive, particle_additive, particle_modulate, lightmap_modulate, lightmap_complement, lighting, stencil_write, stencil_test, shadow_sprite, shadow_mesh, water, water_single, water_alpha, special_video, special_transform, special_depth };
+pub const ShaderEffect = enum { textured, untextured, ui, land, land_ground, text, unlit, unlit_textured, alpha_test, transparent_multiply, transparent_alpha, transparent_additive, particle_additive, particle_modulate, lightmap_modulate, lightmap_complement, lighting, stencil_write, stencil_test, shadow_sprite, shadow_mesh, water, water_single, water_alpha, special_video, special_transform, special_depth };
 pub const BlendMode = enum { replace, multiply, straight_alpha, additive };
 pub const FogMode = enum { none, linear };
 
@@ -58,7 +58,7 @@ pub fn alphaRefFor(id: u32) u8 {
         13 => 10,
         12 => 5,
         111, 200 => 50,
-        3, 8, 10, 19, 21, 303, 305 => 1,
+        3, 8, 10, 19, 21, 303, 305, 306, 307 => 1,
         else => 0,
     };
 }
@@ -115,7 +115,7 @@ pub fn linearFilterChangeFor(id: u32) ?bool {
         // there because VisitUIRects normalizes the legacy max UV (one
         // texel past the last texel's center) back onto that center, so
         // filtered taps never leave the mapped atlas cell.
-        1, 3, 14, 100, 111, 400 => false,
+        1, 3, 14, 100, 111, 306, 307, 400 => false,
         2, 4, 5, 8, 9, 10, 12, 15, 16, 17, 19, 20, 21, 101, 102, 103, 104, 112, 200, 303, 305 => true,
         else => null,
     };
@@ -276,6 +276,18 @@ pub const specs = [_]EffectSpec{
     // report -- the horizontal/vertical grid marks). SceneDraw maps the
     // visitor's UI rects from 3 to 305 at the single TYPE_RECTS draw site.
     make(305, .ui, .ui, 1, state_alpha_test | state_alpha_blend),
+    // 306 draws a standing cliff whose picture has a twin (the Remastered
+    // views; SceneDraw's DrawSprites): a state-for-state clone of 3 with the
+    // land shader, under which the picture's land before the cliff's wall
+    // shows the frame's own ground and the rest of its land is left out
+    // (land.hlsl). Its second and third samplers are the twin and the ground
+    // copy, which the renderer binds itself; where either is missing the draw
+    // is 3's, and the picture shows its land as painted.
+    make(306, .ui, .land, 1, state_alpha_test | state_alpha_blend),
+    // 307 lays such a picture's land alone as the frame's ground, before the
+    // Scene draws what lies on the ground (SceneDraw's DrawLands): the same
+    // states, the land shader's other entry.
+    make(307, .ui, .land_ground, 1, state_alpha_test | state_alpha_blend),
     // 400 draws bk_text glyphs from an R8 coverage atlas: straight alpha with
     // no alpha test, because the coverage already is the edge, and a POINT
     // filter, because glyph quads sit on whole pixels. Selecting it picks the
@@ -386,7 +398,7 @@ pub fn stencilEqual(value: u8, reference: u8) bool {
 test "effect catalog is complete and unique" {
     for (specs, 0..) |spec, index| {
         switch (spec.shader_effect) {
-            .textured, .untextured, .ui, .text, .unlit, .unlit_textured, .alpha_test, .transparent_multiply, .transparent_alpha, .transparent_additive, .particle_additive, .particle_modulate, .lightmap_modulate, .lightmap_complement, .lighting, .stencil_write, .stencil_test, .shadow_sprite, .shadow_mesh, .water, .water_single, .water_alpha, .special_video, .special_transform, .special_depth => {},
+            .textured, .untextured, .ui, .land, .land_ground, .text, .unlit, .unlit_textured, .alpha_test, .transparent_multiply, .transparent_alpha, .transparent_additive, .particle_additive, .particle_modulate, .lightmap_modulate, .lightmap_complement, .lighting, .stencil_write, .stencil_test, .shadow_sprite, .shadow_mesh, .water, .water_single, .water_alpha, .special_video, .special_transform, .special_depth => {},
         }
         try std.testing.expect(spec.uniform_groups != 0);
         try std.testing.expect(find(spec.id) != null);
@@ -457,6 +469,22 @@ test "UI and alpha reference fixtures" {
     try std.testing.expectEqual(combineFor(3), combineFor(305));
     try std.testing.expectEqual(find(3).?.depth_write, find(305).?.depth_write);
     try std.testing.expectEqual(find(3).?.shader_effect, find(305).?.shader_effect);
+    // 306, the cliffs' land, is 3 in every state and in its filter: the twin's
+    // codes and the ground's pixels are read as they are, never blended.
+    try std.testing.expectEqual(false, linearFilterChangeFor(306).?);
+    try std.testing.expectEqual(blendChangeFor(3), blendChangeFor(306));
+    try std.testing.expectEqual(alphaRefFor(3), alphaRefFor(306));
+    try std.testing.expectEqual(colorOpFor(3), colorOpFor(306));
+    try std.testing.expectEqual(combineFor(3), combineFor(306));
+    try std.testing.expectEqual(find(3).?.depth_write, find(306).?.depth_write);
+    try std.testing.expectEqual(ShaderEffect.land, find(306).?.shader_effect);
+    try std.testing.expectEqual(false, linearFilterChangeFor(307).?);
+    try std.testing.expectEqual(blendChangeFor(3), blendChangeFor(307));
+    try std.testing.expectEqual(alphaRefFor(3), alphaRefFor(307));
+    try std.testing.expectEqual(colorOpFor(3), colorOpFor(307));
+    try std.testing.expectEqual(combineFor(3), combineFor(307));
+    try std.testing.expectEqual(find(3).?.depth_write, find(307).?.depth_write);
+    try std.testing.expectEqual(ShaderEffect.land_ground, find(307).?.shader_effect);
     try std.testing.expectEqual(false, linearFilterChangeFor(100).?);
     try std.testing.expectEqual(true, linearFilterChangeFor(4).?);
     try std.testing.expectEqual(true, linearFilterChangeFor(5).?);

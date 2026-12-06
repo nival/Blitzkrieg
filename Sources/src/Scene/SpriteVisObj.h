@@ -13,6 +13,7 @@ class CSpriteVisObj : public CTObjVisObj< CTRefCount<ISpriteVisObj> >
 	NTimer::STime nNextIdle;              // next idle time
 	static DWORD dwIdleData;              // idle animation data
 	CPtr<IGFXTexture> pTexture;						// texture
+	CPtr<IGFXTexture> pLand;							// its twin, where it is a standing cliff's picture (SBasicSpriteInfo::pLandTexture; not saved)
 	SSpriteInfo info;											// temp sprite info
 	SComplexSpriteInfo info2;							// temp complex sprite info
 	bool bComplexSprite;

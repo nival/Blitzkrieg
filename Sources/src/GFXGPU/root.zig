@@ -42,6 +42,10 @@ pub export fn gfxgpu_readback_frame(handle: ?*abi.RendererHandle, info: ?*abi.Re
     return abi.gfxgpu_readback_frame(handle, info);
 }
 
+pub export fn gfxgpu_copy_ground(handle: ?*abi.RendererHandle) callconv(.c) abi.Result {
+    return abi.gfxgpu_copy_ground(handle);
+}
+
 test "renderer context initializes and deinitializes without SDL startup" {
     var renderer = Renderer.init(std.testing.allocator);
     renderer.deinit();
