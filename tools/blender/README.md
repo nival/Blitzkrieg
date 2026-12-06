@@ -57,14 +57,16 @@ The buildings' Blender kit models stay outside the repo. What the Game takes of 
   "3": ..}, "s": {"0": {"zero": .., "size": ..}, ..}}, "1": .., "2": .., "3": ..}, "2": .., "3": ..}}`: per damage state (`1` intact, `2`
   damaged, `3` destroyed) and quarter turn (`0` to `3`), under `l` the picture for each light index and under `s` the shadow for each,
   with its `size` and its `zero`, the pixel (x, y from the top left) of the object's zero cross. The zero cross is a ground point and may
-  lie outside the picture or the shadow, which are cut to their content.
+  lie outside the picture or the shadow, which are cut to their content. A building with winter views holds the states `1w`, `2w`
+  and `3w` too, one for each winter picture its 2003 folder has (`1w.san`, ...), laid out as the others and all or none.
 - `<path>/<state>_<turn>_l<light>.png`: the picture, 8-bit RGBA at the Game's scale (one pixel a world unit, the 2003 camera), one-bit
   alpha. Turn j is the building turned j times by (x, y) -> (-y, x) (`bk-views` `turnPoint`), turn 0 the view the 2003 picture shows.
   Light index l is the 2003 sun as camera step l sees it: the building is lit as its facing j - l stands in the world under that sun.
   Light 0 is the 2003 light, from the screen's left whatever the turn.
 - `<path>/<state>_<turn>_s<light>.png`: the shadow the model casts on the ground under that light, as that view sees it: black and
   opaque where the ground is shaded, transparent elsewhere, the part under the building included. The sun is the Game's summer sun,
-  (1, 1, -2) at light 0 (`Data/consts.xml`), so a building's shadow falls as a vehicle's does.
+  (1, 1, -2) at light 0 (`Data/consts.xml`), so a building's shadow falls as a vehicle's does; a winter state's shadow is cast by
+  the winter sun, (1, 1, -3), and is shorter.
 
 The Game draws a building's turn k = its facing + the camera's step under light index l = the step + the turn the mission's sun stands
 at (`Sources/src/Main/SunTurn.h`; the sun is one of four in the world, picked as a mission starts). `bk-views kit <kit-dir>
@@ -88,10 +90,24 @@ outline at the wall foot; ruins and their rubble keep theirs). The mud roofs of 
 2026-12-03: at render time a pass bends the roofs' free edges and multiplies slow tone differences, stains and faint
 cracks into the faces that look up, in the amounts measured on each page's 2003 picture (its rims wander by about a
 pixel where the models' were straight); views, lights and shadows come from the same bent roof. The ground pictures, `1.xml`, the icon and the name stay what the folder
-held; a kit view wins over the mesh render and over a hand model. There are no kit views of a winter: the winter pictures and shadows
-stay the ones `side` made (composed again on the folder's canvas, which a kit view may widen). So a winter map shows the mesh's
-renders under every sun: lit for the light in `_r<j>_l<j>`, for the 2003 light everywhere else, with the mesh's shadows, which fall the
-right way under every light.
+held; a kit view wins over the mesh render and over a hand model.
+
+**Winter.** A building's winter states are laid the same way where its kit views hold them (`1w`, `2w`, `3w`, into the packs
+`<n>w` and `<n>ws` of the same folders, the shadows alone too): since 2026-12-07 the kinds of the first USSR mission
+(`ussr/summer/house12`, `railroadlittlehouse`, `wb/01`, `wb/02`, `wt/01`, `wt/02` and the pillbox `common/summer/dot/01` to `04`).
+A winter view is the building's kit model as it is, with snow put on at render time (the maintainer's pipeline folder
+`winter_20261207`, its README has the steps): per kind of face (level tops, each side's slopes, the ground at the foot) the
+share of snow the page's own 2003 winter picture shows on it at turn 0, as soft patches on level faces (of the size the picture's
+patches measure) and streaks down a slope; the snow's tone fitted to the picture's snow, and the lights multiplied by the winter
+picture's tone over the summer picture where no snow lies (the 2003 winter pictures are paler and bluer all over, the ruins most;
+at most twice the summer's light). Where the winter picture is another painting than the summer one (the railway hut, the
+pillbox) only the snow and the mean tone can be read off it: the walls stay the summer model's. A side the 2003 picture does not show
+takes the mean of the sides it shows. No pixel of the picture is laid on the model, and the ground at the foot stays out as in
+summer: the snow around a building is the map's. A building without winter views keeps the winter pictures and shadows `side`
+made (composed again on the folder's canvas, which a kit view may widen): the 2003 winter picture on the block mesh, lit for the
+light in `_r<j>_l<j>` and for the 2003 light everywhere else, with the mesh's shadows. That look was the fault of 2026-12-07
+("The bunker does not look natural", "The depot doesn't look right either", "The roof is wrong"), so it is what the remaining
+winter buildings still show until their winter views are made.
 
 `zig build install-all` (and `camera-turn-mod`, `full3d-mod`, `kit-views` alone) runs it for every building of the index after its
 `side` run, checks every pack of the 31 folders it laid a view in (`bk-views-roundtrip --kit=`: the engine's reader, compose-pack again
@@ -132,8 +148,10 @@ buildings) and turn one with Q and E. In the Resource Editor the Building editor
 The editors show the 2003 light.
 
 To take a new export: replace the folders under `tools/zig/fixtures/bk-views/kit-views/` with the export's (`index.json` and each
-building's `views.json` and PNGs; Git stores the JSON files with CRLF), then run `zig build test-bk-views` (the fixtures agree with
-their `views.json` and with `Data/Buildings`), `zig build install-all` and the tiers `camera-turn-kit-game-reads-it`,
+building's `views.json` and PNGs; Git stores the JSON files with CRLF; a winter export adds its `<n>w_*.png` and the winter
+states to the building's `views.json` and leaves the summer files as they are), then run `zig build test-bk-views` (the fixtures
+agree with their `views.json` and with `Data/Buildings`, a building's winter states are all of its 2003 folder's or none),
+`zig build install-all` and the tiers `camera-turn-kit-game-reads-it`,
 `camera-turn-kit-sun-game-reads-it`, `camera-turn-sun-state-game-reads-it`, `camera-turn-kit-editor-reads-it` and
 `resource-editor-auto-bld`. `zig build camera-turn-kit-review` shoots four of the maps at the four camera steps into
 `zig-out/review/kit-views` as `<map>-sun<t>-step<k>.png`: the European map `kit_views_08` under all four turns of the sun (its

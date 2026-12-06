@@ -695,11 +695,112 @@ for everything but the winter.
   compose-pack again byte for byte, each kit state's decomposed picture against `<state>_<turn>_l<light>.png` pixel for
   pixel, and its decomposed shadow against `<state>_<turn>_s<light>.png` outside that picture, pixel for pixel (a shadow
   that lies all under its picture keeps the one pixel keepShadow leaves).
-- **Winter.** There are no kit views of a winter. The winter packs of every folder are what `side` made: in
-  `_r<j>_l<j>` lit for light j, everywhere else for the 2003 light, with the mesh's shadows (right under every light).
-  A winter map under a turned sun therefore shows buildings lit from the screen's left at most steps.
+- **Winter.** There were no kit views of a winter (changed on 2026-12-07 for the first ten buildings, "Winter kit
+  views" below). The winter packs of a folder without them are what `side` made: in `_r<j>_l<j>` lit for light j,
+  everywhere else for the 2003 light, with the mesh's shadows (right under every light). A winter map under a turned
+  sun therefore shows such buildings lit from the screen's left at most steps.
 - **Props.** `side` draws a prop's three turns under each of the three lights (`1l1` to `3l3`) and those turns' shadows
   alone under each of the four (`1s0` to `3s3`), where it drew `1l1,2l2,3l3` and `1s1,2s2,3s3`: a prop has no kit
   views, and under a turned sun it shows turn s under light s + t. Turn 0's shadows alone (`0s1` to `0s3`) are not
   made for props: `side` cannot compose ussr/summer/villagefence/09's at light 1 (the shadow falls behind the 2003
   picture and bk-sprite packs no picture of it), and the Game lays a turned shadow there instead.
+
+## Winter kit views (2026-12-07, pilot)
+
+The maintainer played the first USSR mission (`Data/Maps/USSR/Finland/intro_ussr.bzm`, a winter map) with Remastered
+on and turned the camera: "The bunker does not look natural", "The depot doesn't look right either", "The roof is
+wrong." Cause: "Winter" above. A turned building in winter was its 2003 winter picture laid on the block mesh.
+
+- **Artifact.** A building's `views.json` may hold the states `1w`, `2w`, `3w` beside `1`, `2`, `3`, all three or
+  none, each with its sixteen pictures `<n>w_<turn>_l<light>.png` and sixteen shadows `<n>w_<turn>_s<light>.png`, in
+  the summer states' format. The pilot holds them for ten buildings, the kinds the maintainer named on that mission:
+  `ussr/summer/house12`, `railroadlittlehouse`, `wb/01`, `wb/02`, `wt/01`, `wt/02` and the pillbox
+  `common/summer/dot/01` to `04` (960 PNGs, 14 MB). No summer file changed: of the 18819 files of the kit views the
+  ten `views.json` differ, by added lines only.
+- **How a winter view is made** (outside the repo, the maintainer's pipeline folder `winter_20261207`; the method is in
+  `tools/blender/README.md`). The building's kit model of each state, as it is, with snow, frost and the winter tone
+  put on at render time, all measured off the page's own 2003 winter picture at turn 0 against its summer picture:
+  per kind of face (level tops, each side's slopes, ground at the foot) the share of snow, its lean along the height
+  and the size of its patches; the snow's tone; the tone of what lies bare. A side the 2003 picture does not show
+  takes the mean of the sides it shows. No pixel of a picture is laid on a model. Shadows fall under the winter sun
+  (1, 1, -3). The ground at the foot stays out of the Game's views, as in summer.
+- **What `kit` does with them.** Nothing new but the names: a state of views.json is a number, `w` after it for its
+  winter (`kitState`), and is laid into the pack of that name and its shadow pack (`1w`, `1ws`) in the same sixteen
+  picture folders and fifteen shadows alone. A winter state the views do not hold is composed again from its own
+  picture, as before. `build.zig` is unchanged: it hands `kit` the building's fixture folder.
+- **Checks.** `test-bk-views` holds the fixtures to it: winter states only where `Data/Buildings/<path>/<n>w.san`
+  exists, all three or none, every picture and shadow present at the size views.json states.
+  `bk-views-roundtrip --kit=` reads every state of views.json, so a winter pack goes through the engine's reader,
+  compose-pack again byte for byte, and pixel for pixel against its fixture picture and shadow, as a summer one.
+- **Figures.** The pipeline's gate (`gate.py`, the summer rollout's: outline IoU at least 0.90, mean colour within 12,
+  light and dark tenth within 20, fine contrast 0.80 to 1.25 of the picture's, at most 1 % of the picture uncovered)
+  on the winter render at turn 0 under light 0 against the 2003 winter picture, beside the summer model against the
+  summer picture:
+
+| page | state | winter view against the 2003 winter picture | summer model against the 2003 summer picture |
+|---|---|---|---|
+| 147 | intact | outline 0.964, missing 2.46 %, colour 5.8, tones 12, rough 0.68 (outside: rough, missing) | outline 0.987, missing 0.00 %, colour 3.9, tones 10, rough 0.74 (outside: rough) |
+| 147 | damaged | outline 0.947, missing 0.09 %, colour 3.4, tones 9, rough 0.83 | outline 0.947, missing 0.09 %, colour 6.3, tones 11, rough 0.83 |
+| 147 | destroyed | outline 0.916, missing 0.12 %, colour 3.6, tones 18, rough 0.83 | outline 0.916, missing 0.12 %, colour 5.3, tones 11, rough 0.84 |
+| 159 | intact | outline 0.940, missing 5.70 %, colour 21.8, tones 17, rough 0.84 (outside: colour, missing) | outline 0.988, missing 0.30 %, colour 5.7, tones 41, rough 0.85 (outside: tones) |
+| 159 | damaged | outline 0.937, missing 0.13 %, colour 5.0, tones 1, rough 0.89 | outline 0.937, missing 0.13 %, colour 6.7, tones 12, rough 0.82 |
+| 159 | destroyed | outline 0.948, missing 0.33 %, colour 11.4, tones 4, rough 0.91 | outline 0.948, missing 0.33 %, colour 1.1, tones 14, rough 0.88 |
+| 191 | intact | outline 0.967, missing 2.97 %, colour 10.2, tones 23, rough 0.91 (outside: tones, missing) | outline 0.989, missing 0.18 %, colour 2.7, tones 6, rough 0.89 |
+| 191 | damaged | outline 0.987, missing 0.30 %, colour 3.0, tones 4, rough 0.75 (outside: rough) | outline 0.987, missing 0.30 %, colour 5.3, tones 12, rough 0.74 (outside: rough) |
+| 191 | destroyed | outline 0.969, missing 0.24 %, colour 4.5, tones 11, rough 0.99 | outline 0.969, missing 0.24 %, colour 5.0, tones 9, rough 0.94 |
+| 192 | intact | outline 0.977, missing 0.20 %, colour 5.2, tones 24, rough 0.89 (outside: tones) | outline 0.990, missing 0.21 %, colour 2.4, tones 7, rough 0.79 (outside: rough) |
+| 192 | damaged | outline 0.980, missing 0.08 %, colour 10.7, tones 15, rough 0.85 | outline 0.980, missing 0.08 %, colour 6.3, tones 15, rough 0.84 |
+| 192 | destroyed | outline 0.967, missing 0.25 %, colour 8.6, tones 4, rough 0.94 | outline 0.967, missing 0.25 %, colour 3.1, tones 9, rough 0.87 |
+| 193 | intact | outline 0.974, missing 0.54 %, colour 8.0, tones 36, rough 0.62 (outside: tones, rough) | outline 0.985, missing 0.16 %, colour 2.4, tones 7, rough 0.76 (outside: rough) |
+| 193 | damaged | outline 0.974, missing 0.54 %, colour 8.0, tones 36, rough 0.62 (outside: tones, rough) | outline 0.985, missing 0.16 %, colour 2.4, tones 7, rough 0.76 (outside: rough) |
+| 193 | destroyed | outline 0.890, missing 0.13 %, colour 15.1, tones 19, rough 0.85 (outside: outline, colour) | outline 0.890, missing 0.13 %, colour 8.1, tones 14, rough 0.81 (outside: outline) |
+| 194 | intact | outline 0.954, missing 2.00 %, colour 10.5, tones 42, rough 0.57 (outside: tones, rough, missing) | outline 0.976, missing 0.08 %, colour 4.4, tones 9, rough 0.71 (outside: rough) |
+| 194 | damaged | outline 0.954, missing 2.00 %, colour 10.5, tones 42, rough 0.57 (outside: tones, rough, missing) | outline 0.976, missing 0.08 %, colour 4.4, tones 9, rough 0.71 (outside: rough) |
+| 194 | destroyed | outline 0.883, missing 0.59 %, colour 15.7, tones 16, rough 0.87 (outside: outline, colour) | outline 0.883, missing 0.59 %, colour 5.3, tones 8, rough 0.84 (outside: outline) |
+| 23 | intact | outline 0.860, missing 6.95 %, colour 11.7, tones 19, rough 0.60 (outside: outline, rough, missing) | outline 0.909, missing 6.44 %, colour 7.5, tones 10, rough 0.66 (outside: rough, missing) |
+| 23 | damaged | outline 0.813, missing 15.91 %, colour 23.4, tones 45, rough 0.71 (outside: outline, colour, tones, rough, missing) | outline 0.892, missing 9.22 %, colour 6.4, tones 9, rough 0.62 (outside: outline, rough, missing) |
+| 23 | destroyed | outline 0.853, missing 10.92 %, colour 14.3, tones 12, rough 0.84 (outside: outline, colour, missing) | outline 0.892, missing 3.16 %, colour 3.0, tones 8, rough 0.61 (outside: outline, rough, missing) |
+| 24 | intact | outline 0.768, missing 14.73 %, colour 3.4, tones 9, rough 0.49 (outside: outline, rough, missing) | outline 0.741, missing 15.06 %, colour 2.2, tones 5, rough 0.79 (outside: outline, rough, missing) |
+| 24 | damaged | outline 0.754, missing 21.86 %, colour 15.5, tones 6, rough 0.79 (outside: outline, colour, rough, missing) | outline 0.755, missing 14.24 %, colour 7.3, tones 8, rough 0.68 (outside: outline, rough, missing) |
+| 24 | destroyed | outline 0.796, missing 15.52 %, colour 11.0, tones 9, rough 0.99 (outside: outline, missing) | outline 0.772, missing 8.26 %, colour 3.3, tones 10, rough 0.72 (outside: outline, rough, missing) |
+| 25 | intact | outline 0.817, missing 12.64 %, colour 2.5, tones 26, rough 0.52 (outside: outline, tones, rough, missing) | outline 0.842, missing 9.40 %, colour 3.0, tones 3, rough 0.70 (outside: outline, rough, missing) |
+| 25 | damaged | outline 0.768, missing 22.07 %, colour 12.1, tones 2, rough 0.69 (outside: outline, colour, rough, missing) | outline 0.848, missing 8.13 %, colour 1.3, tones 11, rough 0.64 (outside: outline, rough, missing) |
+| 25 | destroyed | outline 0.808, missing 16.44 %, colour 17.0, tones 5, rough 0.87 (outside: outline, colour, missing) | outline 0.834, missing 4.77 %, colour 1.4, tones 7, rough 0.64 (outside: outline, rough, missing) |
+| 26 | intact | outline 0.838, missing 14.93 %, colour 2.6, tones 10, rough 0.62 (outside: outline, rough, missing) | outline 0.883, missing 9.53 %, colour 2.9, tones 6, rough 0.67 (outside: outline, rough, missing) |
+| 26 | damaged | outline 0.751, missing 24.83 %, colour 14.3, tones 20, rough 0.76 (outside: outline, colour, rough, missing) | outline 0.876, missing 8.95 %, colour 3.3, tones 12, rough 0.62 (outside: outline, rough, missing) |
+| 26 | destroyed | outline 0.845, missing 13.72 %, colour 9.8, tones 6, rough 0.85 (outside: outline, missing) | outline 0.862, missing 2.16 %, colour 2.9, tones 8, rough 0.61 (outside: outline, rough, missing) |
+
+- **Outside the limits, and why.**
+  - Uncovered ("missing") on the intact states: the winter pictures paint snow on the ground around the foot,
+    outside the summer picture (2 to 6 % of the picture's pixels on the houses, 7 to 21 % on the pillbox). The models
+    have no ground, and none goes into the Game's views: the snow around a building is the map's.
+  - The pillbox (pages 23 to 26): one model for four pages, outside the outline limit in summer too. Its 2003 winter
+    pictures are other paintings than the summer ones (a log-lined pit in a snow mound, correlation 0.09 to 0.76
+    where no snow lies); the model is the summer pillbox under snow.
+  - `railroadlittlehouse` intact (colour 21.8): its winter picture is another painting too (other door, window,
+    grey-green plaster; correlation 0.65). The roof takes the picture's snow; the walls stay the summer's. It needs a
+    winter texture of its own.
+  - `wt/01`, `wt/02` (tones): the picture asks for more than twice the summer's light in blue; the lights are held
+    at 2.0, above which the pillbox's concrete went white.
+  - Fine contrast ("rough"): the 2003 pictures are dithered, rendered snow is smooth.
+- **In the Game.** The mod with the ten laid (`zig build kit-views`), the installed Game on `intro_ussr` at WT_01,
+  DOT_01, RusHouse12, RailroadLittleHouse and WB_02, camera steps 0 to 3 under sun turns 0 and 2, before and after:
+  each shot without shadows and units is searched for the building's sixteen winter views and for its 2003 winter
+  picture (likeness of the picture and the shot over the picture's pixels, 1 = the same but for the map's light). After,
+  the best match is the view of turn = step under light = step + sun turn in 34 of 40 shots: 29 at 0.990 to 1.000, where
+  nothing stands before the building, four at 0.960 to 0.975 behind a tree, one at 0.924 (the house among its firs);
+  not found in six (the house in five, one pillbox shot). Before, step 0 is the 2003 picture (0.999; the house 0.92
+  and 0.94) and no kit view comes above 0.984 at any step. `kit-views` alone
+  installs no `mod.xml`: a mod folder made by it alone is not taken by the Game (seen: "no pictures of ..._r1", the
+  2003 picture at every step), so the shots used the main checkout's mod with the ten buildings' folders laid over
+  it. The Game was started with `-remastered=on`; turned on after the mission starts, the sun stays at turn 0.
+- **Rollout.** 94 buildings have winter pictures (100 have states 1 to 3 only). Of the 84 not in the pilot the same
+  measure finds 69 whose winter pictures are the summer ones painted over on the same grid: the pass takes those as
+  they are, about ten minutes of rendering a page on win-home with three at a time. Fifteen need work of their own:
+  the other pillboxes and bunkers (`dot_h/01` to `04`, `dzot/01` to `04`: winter pictures of other outlines or other
+  paintings), `conduitbarrel` (other outline), `watchtower`, `watertanklittle`, `barracks_2`, `chimneystalkbig`,
+  `chimneystalklittle`, `housebig` (other paintings, correlation 0.37 to 0.85). The list with its figures is
+  `rollout.json` in the pipeline folder.
+- **Left open.** The 109 props with a `1w` (fences, trees, stalls) have no kit views of a winter; a fir's winter
+  shadow and the tents are the second agent's part of the same review. Not run: macOS and Linux (CI on push), the
+  release build, the Map Editor and the Resource Editor on a winter state, the full sweep (left to the maintainer).
