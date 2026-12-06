@@ -33,6 +33,7 @@ class CMOObject : public CTRefCount<SMapObject>
 	void ApplyCameraTurn();
 	void ShiftPicture( const CVec3 &vShift );
 	void ShiftShadow( const CVec3 &vShift );
+	void PlaceFenceCast();
 	void ShowPicture( const std::string &szFolder );
 	void ShowShadow( const std::string &szFolder );
 	IText* GetLocalName() const

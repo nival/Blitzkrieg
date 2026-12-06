@@ -7,22 +7,26 @@
 // take the texture of the patches so we do not see a difference.").
 //
 // Stage 0 is the cliff's picture, stage 1 its twin (bk-views kit's pack
-// `<state>t`: the same pixels on the same atlas), stage 2 the frame's ground,
-// kept after the terrain's tiles and roads and before its rivers
-// (Renderer.copyGround). The twin's red, in five bits: under 16 the pixel is
-// the cliff's own; 16 and up it is land; 24 and up land with the cliff's wall
-// behind it, which hides what stands beyond the wall. (The ground is taken
-// where the pixel is, not straight below the land point by the land's height:
-// taken there, a slope that faces the camera drew the ground out into streaks
-// and a shadow on the land was lost.)
+// `<state>t`: the same pixels on the same atlas), stage 2 the frame's ground
+// (Renderer.copyGround), kept twice in a frame: after the terrain's tiles and
+// roads and before its rivers, for the ground pass; and once more when the
+// shadows, tracks and marks lie on it, for the objects' pass. The twin's red,
+// in five bits: under 16 the pixel is the cliff's own; 16 and up it is land;
+// 24 and up land with the cliff's wall behind it, which hides what stands
+// beyond the wall. (The ground is taken where the pixel is, not straight
+// below the land point by the land's height: taken there, a slope that faces
+// the camera drew the ground out into streaks and a shadow on the land was
+// lost.)
 //
 // Two passes of a frame draw such a picture. The ground pass (effect 307,
 // ps_land_ground), before anything is laid on the ground: the land alone, as
 // the kept ground, over the rivers. Shadows, marks and units come after it and
 // lie on the land as they lie on the ground. The objects' pass (effect 306,
 // ps_land), with the depth test: the cliff's own pixels as effect 3 draws
-// them, and the land before the wall as the kept ground at the picture's
-// depth; the rest of the land is left out, so it never hides a unit.
+// them, and the land before the wall as the ground kept the second time, the
+// shadows on it, at the picture's depth (from the first copy that land showed
+// no shadow, though the land beside it did); the rest of the land is left
+// out, so it never hides a unit.
 Texture2D g_texture2 : register(t2, space2);
 SamplerState g_sampler2 : register(s2, space2);
 

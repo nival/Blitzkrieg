@@ -46,6 +46,10 @@
 //!   is cast from its picture: it must reach the foot, be as dark as the 2003
 //!   one, and lie for the most part outside the hull of its 2003 shadow turned
 //!   with the ground (the 2003 sliver turned and filled lies all inside it).
+//! - A fourth map (the automated review of pull requests 11 and 12) holds an
+//!   engineering truck. At camera step 1 its crew builds a wire fence, whose
+//!   shadow right after the build must be the one a circle of turns lays
+//!   (`zig build camera-turn-fence-cast-game-reads-it`, a step of its own).
 //!
 //! The Game runs from zig-out/local-test/camera-turn/sun with every user path
 //! redirected (camera_turn_game_reads_it.runGame); frames, logs and scores.txt
@@ -54,6 +58,7 @@
 const std = @import("std");
 const turn = @import("camera_turn_game_reads_it.zig");
 const units = @import("camera_turn_units_game_reads_it.zig");
+const control = @import("camera_turn_control_game_reads_it.zig");
 const game_views = @import("building_views_game_reads_it.zig");
 const testing = std.testing;
 
@@ -527,6 +532,137 @@ fn leftAgainstRight(frame: []const u8, sprite: game_views.Sprite, at: [2]i32) f6
         counts[side] += 1;
     }
     return (sums[0] / @max(1, counts[0])) / @max(1, sums[1] / @max(1, counts[1]));
+}
+
+/// A wire fence that an engineering truck's crew builds while the camera
+/// stands turned (the automated review of pull requests 11 and 12). A segment
+/// is made, turned and only then placed (Common/MOObject.cpp, `Create`), and
+/// the world turns its objects again only when the view changes: the shadow
+/// its picture casts was thrown from the map's corner until the next turn. A
+/// full circle of turns lays every shadow anew, so the shadow seen right after
+/// the build must be the one seen after the circle. The truck is sent off and
+/// let go before the shots: a hidden unit's shadow and a selected one's bar
+/// stay in the picture.
+const built_truck = Placed{ .name = "Opel_Blitz_Engineering", .player = 0, .ring = 250, .eighth = 5, .reach = .{ 0, 0, 0, 0 } };
+/// The fence's ends from the map's middle (AI units): five tiles along x, on
+/// the grass below road3d's crossroads as step 1 shows it.
+const built_line = [2][2]f64{ .{ -310, -90 }, .{ -150, -90 } };
+/// Where the truck is sent after the build, and where the click lands that
+/// lets it go (the screen at step 1): grass far from the fence.
+const built_away = [2]i32{ 760, 250 };
+const built_let_go = [2]i32{ 200, 520 };
+/// Game time for the truck to drive there.
+const away_ms = 15000;
+/// USER_ACTION_ENGINEER_BUILD_FENCE (Common/Actions.h).
+const build_fence_action = 23;
+/// Game time for the crew to walk up and build.
+const build_ms = 60000;
+/// The fence's pixels and its shadow's lie this far about its line at most.
+const built_margin = 60;
+/// A wire fence is posts and wire: its picture and the shadow it casts are few
+/// pixels. Fewer than these and nothing was built, or nothing is cast; more
+/// shadow than these and another thing's shadow lies about the fence (the
+/// truck's is 2360 pixels).
+const min_built_pixels = 300;
+const min_built_shadow = 60;
+const max_built_shadow = 1000;
+/// The shadow right after the build against the one a circle of turns lays.
+const min_built_iou = 0.9;
+const show_units = "0x00200003";
+const show_terrain = "0x00200004";
+const show_shadows = "0x00200005";
+const show_ui = "0x0020000b";
+
+test "a fence built at a turned camera step casts its shadow from where it stands" {
+    const io = testing.io;
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+
+    const game = (try game_views.envValue(allocator, "BK_VIEWS_GAME")) orelse {
+        std.debug.print("BK_VIEWS_GAME is not set: run zig build camera-turn-fence-cast-game-reads-it\n", .{});
+        return error.MissingGame;
+    };
+    const cwd = std.Io.Dir.cwd();
+    const built_scratch = scratch ++ "-built";
+    const root = try std.fs.path.join(allocator, &.{ try std.process.currentPathAlloc(io, allocator), built_scratch });
+    cwd.deleteTree(io, built_scratch) catch {};
+    const data = try std.fs.path.join(allocator, &.{ root, "mods", turn.mod_name, "data" });
+    try writeMod(io, allocator, data, "built.xml", &.{built_truck});
+
+    // Step 1, the truck framed and selected, then the view on the map's middle:
+    // the order and its two clicks (the right button gives orders) on the
+    // fence's ends as step 1 draws them.
+    const truck = ringPoint(built_truck.ring, built_truck.eighth);
+    const ends = [2][2]i32{ control.screenAt(built_line[0], 1), control.screenAt(built_line[1], 1) };
+    var s: std.ArrayList(u8) = .empty;
+    try s.appendSlice(allocator, "g1000:hover=1000x400,g10:set=GamePlay.Remastered=ON,g300:key=COMMA");
+    try s.print(allocator, ",g300:camera={d:.0}x{d:.0},g300:drag={d}x{d}x{d}x{d},g500:world=TraceSelection(0)", .{ truck[0] / ai_per_world, truck[1] / ai_per_world, centre[0] - 50, centre[1] - 60, centre[0] + 50, centre[1] + 20 });
+    try s.print(allocator, ",g300:camera={d}x{d},g300:msg={d},g300:rclick={d}x{d},g300:rclick={d}x{d},g500:hover={d}x{d}", .{ look[0], look[1], build_fence_action, ends[0][0], ends[0][1], ends[1][0], ends[1][1], turn.cursor_at[0], turn.cursor_at[1] });
+    // The scene without units and interface (g2<n>), then without shadows too
+    // (g3<n>), then without the ground too (g4<n>): right after the build
+    // (n = 01) and after four turns (n = 02).
+    const shots = ",g2{s}:shot,g10:msg=" ++ show_shadows ++ ",g3{s}:shot,g10:msg=" ++ show_terrain ++ ",g4{s}:shot,g10:msg=" ++ show_terrain ++ ",g10:msg=" ++ show_shadows;
+    try s.print(allocator, ",g{d}:rclick={d}x{d},g{d}:click={d}x{d},g500:hover={d}x{d},g300:msg=" ++ show_ui ++ ",g10:msg=" ++ show_units ++ shots, .{ build_ms, built_away[0], built_away[1], away_ms, built_let_go[0], built_let_go[1], turn.cursor_at[0], turn.cursor_at[1], "01", "01", "01" });
+    try s.appendSlice(allocator, ",g300:key=COMMA,g300:key=COMMA,g300:key=COMMA,g300:key=COMMA");
+    try s.print(allocator, shots ++ ",g300:exit", .{ "02", "02", "02" });
+    const env = [_][2][]const u8{.{ "BK_AI_TRACE", "1" }};
+    const run = try control.runScheduleWith(io, allocator, game, root, turn.mod_name, "built", "built.xml", s.items, with_shadows, .{ .env = &env, .timeout_s = 300 });
+
+    const selections = try control.parseSelections(allocator, run.log);
+    const orders = try control.lines(allocator, run.log, "BK_AI_TRACE: client fence END tiles ");
+    if (selections.len != 1 or selections[0].places.len != 1 or orders.len != 1) {
+        std.debug.print("{d} selections, {d} fence orders: the truck was not selected or the fence's line refused; the Game's output is in {s}\n", .{ selections.len, orders.len, run.log_path });
+        return error.MissingTrace;
+    }
+
+    const box = [4]i32{
+        @max(0, @min(ends[0][0], ends[1][0]) - built_margin),
+        @max(turn.clear_rows[0], @min(ends[0][1], ends[1][1]) - built_margin),
+        @min(turn.width, @max(ends[0][0], ends[1][0]) + built_margin),
+        @min(turn.clear_rows[1], @max(ends[0][1], ends[1][1]) + built_margin),
+    };
+    const cells: usize = @intCast((box[2] - box[0]) * (box[3] - box[1]));
+    var masks: [2][]bool = undefined;
+    var built: [2]usize = .{ 0, 0 };
+    var shaded: [2]usize = .{ 0, 0 };
+    for (0..2) |n| {
+        const tag = if (n == 0) "01" else "02";
+        const name = if (n == 0) "built" else "circle";
+        const with = try control.readShot(io, allocator, run.user, try std.fmt.allocPrint(allocator, "g2{s}", .{tag}), root, try std.fmt.allocPrint(allocator, "{s}-shadows", .{name}));
+        const lit = try control.readShot(io, allocator, run.user, try std.fmt.allocPrint(allocator, "g3{s}", .{tag}), root, try std.fmt.allocPrint(allocator, "{s}-lit", .{name}));
+        const alone = try control.readShot(io, allocator, run.user, try std.fmt.allocPrint(allocator, "g4{s}", .{tag}), root, try std.fmt.allocPrint(allocator, "{s}-alone", .{name}));
+        masks[n] = try allocator.alloc(bool, cells);
+        var i: usize = 0;
+        var y = box[1];
+        while (y < box[3]) : (y += 1) {
+            var x = box[0];
+            while (x < box[2]) : ({
+                x += 1;
+                i += 1;
+            }) {
+                const o = turn.pixel(alone, x, y);
+                if (@max(o[0], o[1], o[2]) > 24) built[n] += 1;
+                const a = turn.pixel(with, x, y);
+                const b = turn.pixel(lit, x, y);
+                const under = (b[0] + b[1] + b[2]) / 3;
+                masks[n][i] = under >= 48 and (a[0] + a[1] + a[2]) / 3 < 0.8 * under;
+                if (masks[n][i]) shaded[n] += 1;
+            }
+        }
+    }
+    var both: usize = 0;
+    for (masks[0], masks[1]) |a, b| {
+        if (a and b) both += 1;
+    }
+    const iou = if (shaded[0] + shaded[1] == both) 0 else @as(f64, @floatFromInt(both)) / @as(f64, @floatFromInt(shaded[0] + shaded[1] - both));
+    const report = try std.fmt.allocPrint(allocator, "the order: {s}\nbox {d},{d} to {d},{d}\nright after the build: fence pixels {d}, shadow pixels {d}\nafter a circle of turns: fence pixels {d}, shadow pixels {d}\nshadow pixels in both {d}, IoU {d:.3}\n", .{ orders[0], box[0], box[1], box[2], box[3], built[0], shaded[0], built[1], shaded[1], both, iou });
+    try cwd.writeFile(io, .{ .sub_path = try std.fs.path.join(allocator, &.{ root, "scores.txt" }), .data = report });
+    std.debug.print("{s}", .{report});
+    if (built[0] < min_built_pixels or built[1] < min_built_pixels or shaded[1] < min_built_shadow or shaded[1] > max_built_shadow or iou < min_built_iou) {
+        std.debug.print("the fence was not built, another shadow lies about it, or its shadow right after the build is not the one a turn lays; the frames and the log are in {s}\n", .{root});
+        return error.DrawnWrong;
+    }
 }
 
 /// mod.xml and maps/<map_name> with `objects`, written from road3d.xml.

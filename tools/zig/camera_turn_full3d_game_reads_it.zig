@@ -679,6 +679,136 @@ test "a standing cliff's land is the ground the Game has drawn: at every step it
     }
 }
 
+/// Tanks about the land test's cliff, from its zero cross (AI units): their
+/// shadows lie on its land at every camera step, on the land with the wall
+/// behind it too. Hidden for the measured shots (a hidden unit's shadow stays).
+const land_tanks = [_][2]i32{ .{ -100, -100 }, .{ 0, -100 }, .{ 100, -100 }, .{ -100, 0 }, .{ 0, 0 }, .{ 100, 0 }, .{ -100, 100 }, .{ 0, 100 }, .{ 100, 100 } };
+/// MC_SHOW_UNITS and MC_SHOW_SHADOWS (GameTT/iMission.h), `msg=`s as `show_terrain`.
+const show_units_msg = "0x00200003";
+const show_shadows_msg = "0x00200005";
+const land_shadow_passes_off = "effects,noise,warfog,border,haze,grid";
+/// The tanks' shadow on each kind of land at a step, in pixels, at least (the
+/// least measured: 147, on the land with the wall behind it at step 1).
+const min_land_shadow: usize = 100;
+
+/// The shots of one run of the land's shadow test, at each camera step: the
+/// scene without units, the same without shadows, the objects alone (the
+/// terrain off too), and the scene with the units, which is kept for the eye.
+const LandShadowShots = struct { shaded: [4][]const u8, lit: [4][]const u8, alone: [4][]const u8 };
+
+fn landShadowRun(io: std.Io, allocator: std.mem.Allocator, game: []const u8, root: []const u8, name: []const u8, map: []const u8) !LandShadowShots {
+    var schedule: std.ArrayList(u8) = .empty;
+    try schedule.print(allocator, "g1000:hover=1000x400,g10:camera={d}x{d},g10:msg=" ++ show_units_msg, .{ shadow_look, shadow_look });
+    for (0..4) |k| {
+        if (k != 0) try schedule.appendSlice(allocator, ",g10:hover=1000x400,g10:key=COMMA");
+        try schedule.print(allocator, ",g{d}:shot,g10:msg=" ++ show_shadows_msg ++ ",g{d}:shot,g10:msg=" ++ show_terrain ++ ",g{d}:shot,g10:msg=" ++ show_terrain ++ ",g10:msg=" ++ show_shadows_msg, .{ 1500 + k, 700 + k, 900 + k });
+        try schedule.print(allocator, ",g10:msg=" ++ show_units_msg ++ ",g{d}:shot,g10:msg=" ++ show_units_msg, .{1100 + k});
+    }
+    try schedule.appendSlice(allocator, ",g200:exit");
+    const run = try control.runScheduleWith(io, allocator, game, root, turn.mod_name, name, map, schedule.items, land_shadow_passes_off, .{ .user = "on" });
+    var shots: LandShadowShots = undefined;
+    for (0..4) |k| {
+        shots.shaded[k] = try control.readShot(io, allocator, run.user, try std.fmt.allocPrint(allocator, "g{d}", .{1500 + k}), root, try std.fmt.allocPrint(allocator, "{s}-shaded-step{d}", .{ name, k }));
+        shots.lit[k] = try control.readShot(io, allocator, run.user, try std.fmt.allocPrint(allocator, "g{d}", .{700 + k}), root, try std.fmt.allocPrint(allocator, "{s}-lit-step{d}", .{ name, k }));
+        shots.alone[k] = try control.readShot(io, allocator, run.user, try std.fmt.allocPrint(allocator, "g{d}", .{900 + k}), root, try std.fmt.allocPrint(allocator, "{s}-alone-step{d}", .{ name, k }));
+        _ = try control.readShot(io, allocator, run.user, try std.fmt.allocPrint(allocator, "g{d}", .{1100 + k}), root, try std.fmt.allocPrint(allocator, "{s}-units-step{d}", .{ name, k }));
+    }
+    return shots;
+}
+
+/// Whether the pixel at `byte` lies in a shadow: lit ground that the shot
+/// with shadows shows darker than four fifths of the shot without.
+fn inShadow(shaded: []const u8, lit: []const u8, byte: usize) bool {
+    const under = (@as(f64, @floatFromInt(lit[byte])) + @as(f64, @floatFromInt(lit[byte + 1])) + @as(f64, @floatFromInt(lit[byte + 2]))) / 3;
+    const left = (@as(f64, @floatFromInt(shaded[byte])) + @as(f64, @floatFromInt(shaded[byte + 1])) + @as(f64, @floatFromInt(shaded[byte + 2]))) / 3;
+    return under >= 48 and left < 0.8 * under;
+}
+
+// The land before a cliff's wall is painted a second time, over what stands
+// beyond the wall (land.hlsl). Painted from the ground as it was kept before
+// the shadows, it showed none: a shadow broke off where that land begins
+// (the automated review of pull request 20).
+test "shadows lie on a standing cliff's land as on the ground: the tanks' shadows there are the ones they cast without the cliff" {
+    const io = testing.io;
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+
+    const game = (try game_views.envValue(allocator, "BK_VIEWS_GAME")) orelse {
+        std.debug.print("BK_VIEWS_GAME is not set: run zig build camera-turn-land-shadow-game-reads-it\n", .{});
+        return error.MissingGame;
+    };
+    const tool = (try game_views.envValue(allocator, "BK_VIEWS_TOOL")) orelse return error.MissingTool;
+    const cwd = std.Io.Dir.cwd();
+    const root_rel = "zig-out/local-test/camera-turn/land-shadow";
+    const root = try std.fs.path.join(allocator, &.{ try std.process.currentPathAlloc(io, allocator), root_rel });
+    cwd.deleteTree(io, root_rel) catch {};
+    const data = try std.fs.path.join(allocator, &.{ root, "mods", turn.mod_name, "data" });
+    const map = try writeStandingMod(io, allocator, data, "Data/Maps/road3d.xml");
+    const under = land_cliff.folder["Data/Objects/".len..];
+    const kit_dir = try std.fmt.allocPrint(allocator, "{s}/{s}", .{ kit_objects_dir, under });
+    try game_views.runTool(io, allocator, tool, &.{ "kit", kit_dir, land_cliff.folder, "--own-turns", try std.fs.path.join(allocator, &.{ data, "objects", std.fs.path.dirname(under).? }) });
+
+    // Two maps: the tanks about the cliff (where the land test has it), and
+    // the same tanks without it, whose shadows on the ground are the measure.
+    const d = [2]i32{ 240, -200 };
+    var tanks: std.ArrayList(u8) = .empty;
+    for (land_tanks, 2..) |tank, link| {
+        try tanks.print(allocator, "<item Direction=\"0\" Player=\"0\" ScriptID=\"-1\" HP=\"1\" FrameIndex=\"-1\"><Name>T-34</Name>" ++
+            "<Position x=\"{d}\" y=\"{d}\" z=\"0\"/><Link LinkID=\"{d}\" Intention=\"0\" LinkWith=\"0\"/></item>", .{ shadow_middle_ai + d[0] + tank[0], shadow_middle_ai + d[1] + tank[1], link });
+    }
+    const cliff = try std.fmt.allocPrint(allocator, "<item Direction=\"0\" Player=\"-1\" ScriptID=\"-1\" HP=\"1\" FrameIndex=\"-1\"><Name>{s}</Name>" ++
+        "<Position x=\"{d}\" y=\"{d}\" z=\"0\"/><Link LinkID=\"1\" Intention=\"0\" LinkWith=\"0\"/></item>", .{ land_cliff.name, shadow_middle_ai + d[0], shadow_middle_ai + d[1] });
+    try control.writeMap(io, allocator, data, "cliff.xml", map, try std.mem.concat(allocator, u8, &.{ cliff, tanks.items }));
+    try control.writeMap(io, allocator, data, "open.xml", map, tanks.items);
+    const place = [2]i32{ turn.centre[0] + @divExact(d[0] + d[1], 2), turn.centre[1] + @divExact(d[0] - d[1], 4) };
+
+    try sunOption(io, allocator, game, root);
+    const open = try landShadowRun(io, allocator, game, root, "open", "open.xml");
+    const shots = try landShadowRun(io, allocator, game, root, "cliff", "cliff.xml");
+
+    var failed = false;
+    var report: std.ArrayList(u8) = .empty;
+    try report.appendSlice(allocator, "step: land pixels without the wall behind / with it; the tanks' shadow on them without the cliff; of it not there with the cliff (lost); shadow there that is not the tanks' (extra); land pixels that are not the open map's to the bit; the cliff's picture with the terrain off\n");
+    for (0..4) |k| {
+        const view = try kitView(io, allocator, kit_dir, "1", k, k, "l");
+        const twin = try views.readRgbaPng(allocator, try cwd.readFileAlloc(io, try std.fmt.allocPrint(allocator, "{s}/1_{d}_t.png", .{ kit_dir, k }), allocator, .limited(64 << 20)));
+        const where = turn.turnScreen(place, k);
+        const own = game_views.score(shots.alone[k], view, where);
+        // [0]: land that hides nothing, [1]: land with the wall behind it.
+        var land = [2]usize{ 0, 0 };
+        var cast = [2]usize{ 0, 0 };
+        var lost = [2]usize{ 0, 0 };
+        var extra = [2]usize{ 0, 0 };
+        var other = [2]usize{ 0, 0 };
+        for (twin.pixels, 0..) |t, i| {
+            if (t[3] < 128 or t[0] < 128) continue;
+            const sx = where[0] + own.dx - view.anchor[0] + @as(i32, @intCast(i % twin.width));
+            const sy = where[1] + own.dy - view.anchor[1] + @as(i32, @intCast(i / twin.width));
+            if (sx < 0 or sy < 0 or sx >= turn.width or sy >= turn.height) continue;
+            const byte: usize = @intCast((sy * turn.width + sx) * 4);
+            const kind: usize = @intFromBool(t[0] >= 165);
+            land[kind] += 1;
+            const want = inShadow(open.shaded[k], open.lit[k], byte);
+            const got = inShadow(shots.shaded[k], shots.lit[k], byte);
+            if (want) cast[kind] += 1;
+            if (want and !got) lost[kind] += 1;
+            if (got and !want) extra[kind] += 1;
+            if (!std.mem.eql(u8, shots.shaded[k][byte..][0..3], open.shaded[k][byte..][0..3])) other[kind] += 1;
+        }
+        try report.print(allocator, "{d}: {d} / {d}; {d} / {d}; lost {d} / {d}; extra {d} / {d}; other {d} / {d}; at {d},{d} IoU {d:.3}\n", .{ k, land[0], land[1], cast[0], cast[1], lost[0], lost[1], extra[0], extra[1], other[0], other[1], own.dx, own.dy, own.iou });
+        if (own.iou < min_iou or @abs(own.dx) > 1 or @abs(own.dy) > 1) failed = true;
+        for (0..2) |kind| {
+            if (cast[kind] < min_land_shadow or lost[kind] != 0 or extra[kind] != 0 or other[kind] != 0) failed = true;
+        }
+    }
+    try cwd.writeFile(io, .{ .sub_path = try std.fs.path.join(allocator, &.{ root, "scores.txt" }), .data = report.items });
+    if (failed) {
+        std.debug.print("{s}a shadow does not lie on a standing cliff's land as on the ground (at every step at least {d} pixels of the tanks' shadow on each kind of land, none lost, none more, every land pixel the open map's to the bit; the picture with the terrain off IoU floor {d}, within a pixel); the frames are in {s}\n", .{ report.items, min_land_shadow, min_iou, root });
+        return error.DrawnWrong;
+    }
+}
+
 /// Frames between two actions of the menu test: a state change or a popup
 /// is there the frame after its message, and a debug Game's first menu
 /// frames are slow.

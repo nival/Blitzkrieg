@@ -616,7 +616,8 @@ pub fn gfxgpu_readback_frame(handle: ?*RendererHandle, info: ?*ReadbackInfo) cal
 }
 
 // The frame's ground for the land of the standing cliffs (Renderer.copyGround):
-// asked for by the Scene once the terrain's tiles are drawn. Unsupported where
+// asked for by the Scene once the terrain's tiles are drawn, and again before
+// the units in a frame that shows such a land. Unsupported where
 // the scene has no texture of its own to copy.
 pub fn gfxgpu_copy_ground(handle: ?*RendererHandle) callconv(.c) Result {
     const renderer = withRenderer(handle) orelse return errors.invalid_handle;
