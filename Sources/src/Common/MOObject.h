@@ -24,8 +24,8 @@ class CMOObject : public CTRefCount<SMapObject>
 	int nShownTurn;											// the turn of a prop of four sides it shows (0: its own)
 	int nShownLight;										// the light index its picture is lit by (NCameraTurn::LightIndex; 0: the 2003 picture)
 	int nFacing;												// its own facing in quarter turns (a prop of four sides draws by it)
-	CVec3 vTurnShift;											// how far a turned fence segment's picture stands from its place (world units)
-	CVec3 vShadowShift;										// how far a fence segment's shadow lies from its place under a turned sun (world units)
+	CVec3 vTurnShift;											// how far a turned fence segment's picture, or a fir's at a camera step, stands from its place (world units)
+	CVec3 vShadowShift;										// how far a fence segment's shadow lies from its place under a turned sun, or a fir's with its picture (world units)
 	std::string szShownShadow;						// the folder whose shadow it casts (empty: its own)
 	bool bShadowCast;											// a fence segment's shadow sprite holds its picture, laid as the shadow it casts (ISpriteVisObj::SetGroundCast)
 	bool bStands;											// a terra object whose turns the data holds (a rock): it stands in the scene as an object does, with a depth and a shadow

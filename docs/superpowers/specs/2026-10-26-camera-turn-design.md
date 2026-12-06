@@ -2964,9 +2964,21 @@ fence corner, a green object cut at a straight line).
   happens to be drawn before an object behind it; whether the 2003 view should be drawn far to near as well is the
   maintainer's to decide.
 - **Measured** ("a container behind a winter tree keeps its pixels under the tree's faint ones", road3d, objects
-  only on black): Container07 behind W_DoubleTree and behind W_BigBirch shows the backdrop at 510 and 566 of its
-  2179 pixels in the 2003 order, 39 and 7 far to near; Container09 (which happens to be drawn before the trees) 43
-  and 6 of 2515 either way.
+  only on black, each container with a tree before it at step 0 and another at step 2): in the 2003 order the
+  container whose picture is drawn after the trees' shows the backdrop under them, Container07 at 510 and 566 of
+  its 2179 pixels behind W_DoubleTree and W_BigBirch in one run of the Game, Container09 at 591 and 663 of its 2515
+  in another (the order is the pictures' addresses); far to near at step 2 it is 39 and 7 for Container07, 43 and 6
+  for Container09, the trees' own darkest twigs. The test holds step 2 to a twentieth and reports step 0.
+- **Tiers run** (Windows x64 debug, each alone on the installed Game): `camera-turn-sun-game-reads-it` 7 of 7 with
+  the two new tests; before the change "a fir stands on its ground point" failed with the numbers above.
+  `camera-turn-game-reads-it` 3 of 3, `camera-turn-village-game-reads-it` 4 of 4,
+  `camera-turn-state-game-reads-it` 2 of 2. The other camera turn tiers and the editors' tiers are left to CI.
+- **On the map** (`intro_ussr`, the maintainer's places 3985x4976, 282x2544, 1762x4796, 4995x2581 and the fence
+  corner 4450x2400, steps 0 to 3, sun turns 0 and 2, before and after): the sheets are
+  `zig-out/local-test/winter-1207/sheet-<place>.png`, the review PDF `D:/bk-v2/reviews/trees_turned_2026-12-07.pdf`.
+  At the fence corner, step 1, the fir stands 24 pixels further left, Container07 shows beside it and Container09
+  through the double tree's twigs. Snow falls in these shots, so step 0 differs there by a few hundred to 1600
+  scattered pixels a shot between two runs; the pixel for pixel reading is road3d's.
 - **Not looked at:** the other kinds whose reading is off zero but whose shadow is the 2003 sprite, not a cast
   (Saxaul -14, summer DryTree3 -24, _Pine and PineBig -12, the cypresses -8, winter Birch -12 by the shadow fit):
   their bodies turn about the cross as the firs' did, by less, and are unchanged; FurDouble (reads 0); the firs'

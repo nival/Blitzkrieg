@@ -495,8 +495,9 @@ const behind_trees_turned = [_]Placed{
 };
 /// Of a container's pixels, how many may show the black backdrop with a tree
 /// before it in a turned view: a tree's own darkest twigs (6 to 43 of 2179
-/// and 2515 measured far to near, 510 and 566 of Container07's in the 2003
-/// order, which happens to draw Container09 before the trees).
+/// and 2515 measured far to near; in the 2003 order 510 and 566 of
+/// Container07's in one run and 591 and 663 of Container09's in another,
+/// whichever picture is drawn after the trees').
 const max_behind_cut = 0.05;
 
 test "a container behind a winter tree keeps its pixels under the tree's faint ones" {
