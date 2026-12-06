@@ -9,7 +9,12 @@ extern NTimer::STime curTime;
 BASIC_REGISTER_CLASS( CStandartSmoothMechPath );
 CStandartSmoothMechPath::CStandartSmoothMechPath()
 : speed( 0 ),	bNotified( false ), pPath( 0 ), nPoints( 0 ), bStopped( false ), bMinSlowed( false ), bMaxSlowed( false ), 
-	bSmoothTurn( false ), bCanGoForward( true ), bCanGoBackward( true ), pUnit( 0 ), vLastValidatedPoint( VNULL2 )
+	bSmoothTurn( false ), bCanGoForward( true ), bCanGoBackward( true ), pUnit( 0 ), vLastValidatedPoint( VNULL2 ),
+	// A path can be asked before any Init has set these (Init from a memento that holds no path returns
+	// early, InitByFormationPath does nothing here), and CPresizePath::GetPoint asks IsFinished all the
+	// same: unset, bFinished held whatever the heap did, and a save writes all four.
+	// With pPath 0 IsFinished answers true either way, as in 2003.
+	bFinished( false ), nIter( 0 ), fRemain( 0 ), lastCheckToRightTurn( 0 )
 {
 }
 void CStandartSmoothMechPath::SetOwner( IBasePathUnit *_pUnit )
