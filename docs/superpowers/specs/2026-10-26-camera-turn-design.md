@@ -2891,3 +2891,86 @@ Review sheets from the Game: `D:/bk-v2/reviews/ravines_new_game_2026-12-06.pdf`.
   than the three toured; winter Big 03 with its own snow top (`D:/bk-v2/wravines/export_new_twin`) in the Game;
   damaged or burning ground on a bank; the Map Editor's view; a turned sun; macOS and Linux (the workflow does not
   lay the views mod, so CI shows nothing of this).
+
+## Firs stand on their ground point (2026-12-07)
+
+The maintainer's reports from the first USSR mission (`Data/Maps/USSR/Finland/intro_ussr.bzm`, winter, Remastered on,
+the camera turned): "We are continue to make progress, but the shadows and tree positions are still not fine" (winter
+firs with their shadows loose below them), and "Tents are missing behind the tree" (a fir and a bare tree before a
+fence corner, a green object cut at a straight line).
+
+- **Where a flora kind's body stands against its zero cross.** All 65 flora kinds with a shadow were taken apart
+  (`bk-views decompose`) and read three ways: the centroid of the AI tiles the kind locks (`1.xml`, passability and
+  origin); the base through which the picture's cast fits the 2003 shadow sprite best with the 2003 artists' light
+  held (fitted over all kinds: 87.5 degrees from world x, 0.40 pixels a unit of height; the Game's own sun is
+  another, 0.71 in summer and 0.47 in winter along the screen's rows); and the same fit with the light free. In
+  pixels up the 2003 screen (negative: behind the cross):
+
+  | kind | locked tiles | 2003 shadow, light held (range within 2 % of the best) | light free |
+  | --- | --- | --- | --- |
+  | Winter FurVeryBig | -12.6 (6 tiles) | -18 (-22 to -16) | -24 |
+  | Winter FurMedium | -8.9 (3) | -12 (-18 to -8) | -16 |
+  | Winter FurMiddle | -3.1 (1) | -10 (-12 to -6) | -12 |
+  | Winter FurLittle | -6.6 (1) | -8 (-10 to -6) | 0 |
+  | Winter FurBig | -3.3 (3) | -6 (-8 to -6) | -4 |
+  | Summer _FurLittle | -21.4 (3) | -22 (-24 to -22) | -24 |
+
+  The trees on a bare trunk scatter about zero by as much as the method is worth: locked tiles -0.3 to -7.1 (one
+  tile, 32 AI units, 11 pixels of depth), the shadow fit +8 to -10 for the birches, poplars, limes and palms (the fit
+  runs into its window's end at +8 for ten of them; intersection over union 0.3 to 0.65). So a reading is good
+  to about 8 pixels, and the six firs above are the kinds that are clearly off: their boughs reach the ground, the
+  zero cross is the boughs' front edge. The bushes read -7 to -15 by tiles and +8 to -40 by the shadow (intersection
+  over union 0.05 to 0.3): no consistent reading, so they are left as approved on 2026-12-04.
+- **Reading B holds: the body moved over the ground.** A picture drawn at its zero cross at every step turns about
+  the cross. With the body b pixels behind the cross at step 0, its ground point shows at (-2b, 0), (0, b) and (2b, 0)
+  from the cross at steps 1 to 3, while the picture's body stays at (0, -b): the body is off its ground point by
+  (2b, -b), (0, -2b) and (-2b, -b), 36 pixels at step 2 for the largest fir. Measured in the Game before the change
+  (road3d, four winter firs on a ring, the picture's foot against the cross's ground point): the same offset at all
+  four steps, to a pixel.
+- **The loose shadow.** Under a turned light a fir's shadow is cast from its picture (`VisitRoundCast`,
+  2026-12-04: the picture hides more of its 2003 shadow than it leaves in sight). The cast read the picture on the
+  upright plane through the zero cross. With the light towards the camera (light index 3) the shadow then begins
+  where the picture ends, at the boughs' front edge, and lies below the fir as an upside-down fir with lit ground
+  between. Measured: over the columns where the shadow shows under the picture, the lit pixels between the two, mean
+  20.2, 23.1, 17.3 and 14.0 for FurVeryBig, FurMedium, FurMiddle and FurLittle at step 3.
+- **The change.** `NCameraTurn::FloraBodyBehind` (Main/CameraTurn.h) holds the six kinds' distance in world units
+  (two a pixel): 36, 24, 20, 16, 12 and 44, the shadow reading with the light held, which lies between the other
+  two for four of the six. `CMOObject::ApplyCameraTurn` moves the picture and the shadow of such a kind by
+  `NCameraTurn::BodyShift`, what keeps the body on its step-0 ground point (nothing at step 0); the cast's plane
+  stands at the body (`SBasicSpriteInfo::fCastBehind`, the fixed point of the draw visitor's map moved up the screen
+  from the base). The shift is a camera turn's own state, saved with the object's other turn shifts and laid anew at
+  every turn; nothing of it reaches the AI, a command or the network stream. Kinds not in the table are untouched.
+- **Measured after** (`zig build camera-turn-sun-game-reads-it`, "a fir stands on its ground point"): the foot is
+  within 1 pixel of where the body's ground point turns to at every step, for all four firs (moved by up to 38
+  pixels); the lit ground under the fir at step 3 is 5.3, 10.9, 2.7 and 4.6 pixels in the mean (a side bough's
+  column has its shadow far below it whatever the base); step 0 is pixel for pixel the frame of before (0 pixels
+  differ in the view's rows, with shadows and without). At step 1 the shadow falls away from the camera and now lies
+  behind the fir for the most part (39 to 239 pixels in sight, 226 to 882 before): seen, held at steps 2 and 3 only.
+- **The second report: the containers behind the fir.** The place is the fence corner at world 4491, 2409 (camera
+  `4450x2400`, step 1): W_FurMedium, W_DoubleTree and W_BigBirch stand before Container07, Container09 and
+  Container19. The Game picks both containers at their places (`pick=`), so they are in the scene with their step 1
+  views; neither shadows off nor the cursor's place changes the picture. Laid where the camera puts them, 2386 of
+  Container07's 2486 solid pixels are under solid pixels of the fir and the trees (alpha 200 or more): it stands
+  straight behind the fir at that step and is hidden as it should be. Of Container09's 2311, 900 are under solid
+  pixels and 846 more under faint ones (alpha 1 to 199), and those were gone too: the Game showed the 565 that no
+  tree pixel covers, a pale wedge ending at straight lines.
+- **The cause** is the draw order. The objects' pictures are blended and write depth wherever a pixel passes the
+  alpha test (1/255), and they are drawn picture by picture (`CSpritesSortFunctional`: priority, texture, depth). A
+  winter tree has faint pixels all through its crown (W_DoubleTree: 4756 pixels of alpha 1 to 63 against 5697 of 192
+  and more), so a container behind it that is drawn after it loses every pixel under them. In a turned view (a
+  camera step or a sun turn other than 0) the objects' list is now drawn far to near
+  (`CSpritesFarFirstFunctional`), so the tree is blended over the container. The 2003 view keeps the 2003 order:
+  step 0 under the 2003 sun stays pixel for pixel. The same fault is there at step 0 with any tree whose picture
+  happens to be drawn before an object behind it; whether the 2003 view should be drawn far to near as well is the
+  maintainer's to decide.
+- **Measured** ("a container behind a winter tree keeps its pixels under the tree's faint ones", road3d, objects
+  only on black): Container07 behind W_DoubleTree and behind W_BigBirch shows the backdrop at 510 and 566 of its
+  2179 pixels in the 2003 order, 39 and 7 far to near; Container09 (which happens to be drawn before the trees) 43
+  and 6 of 2515 either way.
+- **Not looked at:** the other kinds whose reading is off zero but whose shadow is the 2003 sprite, not a cast
+  (Saxaul -14, summer DryTree3 -24, _Pine and PineBig -12, the cypresses -8, winter Birch -12 by the shadow fit):
+  their bodies turn about the cross as the firs' did, by less, and are unchanged; FurDouble (reads 0); the firs'
+  pick area and their see-through rule at the moved place beyond what the scene does for any shifted picture; the
+  draw cost of far to near (one draw a picture instead of one a kind; not timed); buildings and fences, which are
+  drawn in their own list before the objects and keep their order; the Map Editor's view; macOS and Linux beyond
+  CI.

@@ -139,10 +139,13 @@ struct SBasicSpriteInfo
 	// the sun as the shadow is laid.
 	bool bCast;
 	CVec3 vCastBase, vCastAlong;
+	// A round object's plane stands this far behind vCastBase as the frame's
+	// camera sees it (world units on the ground; ISpriteVisObj::SetRoundCast).
+	float fCastBehind;
 	float fCast[4];
 	CVec2 vCastOrigin;
 	SBasicSpriteInfo( EType _type ) : type( _type ), pTexture( 0 ), pLandTexture( 0 ), dwCheckFlags( 0 ), nFlatTurn( 0 ), bMirror( false ), bCast( false ),
-		vCastBase( VNULL3 ), vCastAlong( VNULL3 ), vCastOrigin( VNULL2 ) { fCast[0] = fCast[3] = 1.0f; fCast[1] = fCast[2] = 0; }
+		vCastBase( VNULL3 ), vCastAlong( VNULL3 ), fCastBehind( 0 ), vCastOrigin( VNULL2 ) { fCast[0] = fCast[3] = 1.0f; fCast[1] = fCast[2] = 0; }
 	// Where a screen point goes under the cast (bCast).
 	void CastPoint( float *pfX, float *pfY ) const
 	{
@@ -343,7 +346,11 @@ interface ISpriteVisObj : public IObjVisObj
 	// as much of it as the 2003 sprite shows, it is drawn as the shadow that
 	// picture casts on the object's zero cross (SBasicSpriteInfo's bCast with
 	// no ground line), not as the sprite turned and filled.
-	virtual void STDCALL SetRoundCast( const bool bRound ) = 0;
+	// fBehind: how far behind the zero cross, as the camera sees it, the
+	// object's body stands on the ground (world units; a fir whose boughs
+	// reach the ground has its cross at their front edge). The picture is
+	// read on the upright plane through that point.
+	virtual void STDCALL SetRoundCast( const bool bRound, const float fBehind ) = 0;
 };
 interface IMeshVisObj : public IObjVisObj
 {

@@ -22,6 +22,7 @@ class CSpriteVisObj : public CTObjVisObj< CTRefCount<ISpriteVisObj> >
 	IGFXTexture *pFillTexture;						// the texture and frame fillInfo and castInfo were made for (compared only)
 	int nFillFrame;
 	bool bRoundCast;											// its object is round about its upright (SetRoundCast; not saved)
+	float fRoundBehind;										// how far behind its zero cross its body stands (SetRoundCast; not saved)
 	SComplexSpriteInfo castInfo;					// a round object's picture, drawn as the shadow it casts (not saved)
 	CPtr<IGFXTexture> pCastTexture;				// that picture's pack
 	virtual void RepositionIcons();
@@ -86,6 +87,6 @@ public:
 		info.vCastBase = info2.vCastBase = vBase;
 		info.vCastAlong = info2.vCastAlong = vAlong;
 	}
-	virtual void STDCALL SetRoundCast( const bool bRound ) { bRoundCast = bRound; }
+	virtual void STDCALL SetRoundCast( const bool bRound, const float fBehind ) { bRoundCast = bRound; fRoundBehind = fBehind; }
 };
 #endif // __SPRITEVISOBJ_H__

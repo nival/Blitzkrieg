@@ -11,6 +11,7 @@ CSpriteVisObj::CSpriteVisObj()
 	bComplexSprite = false;
 	nViewTurn = 0;
 	bRoundCast = false;
+	fRoundBehind = 0;
 	pFillTexture = 0;
 	nFillFrame = -1;
 	info.color = 0xffffffff;
@@ -497,6 +498,7 @@ bool CSpriteVisObj::VisitRoundCast( ISceneVisitor *pVisitor, const int nType )
 	castInfo.bCast = true;
 	castInfo.vCastBase = shown.pos;
 	castInfo.vCastAlong = VNULL3;
+	castInfo.fCastBehind = fRoundBehind;
 	pVisitor->VisitSprite( &castInfo, SGVOGT_SHADOW, GetPriority() );
 	return true;
 }

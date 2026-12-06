@@ -165,6 +165,52 @@ namespace NCameraTurn
 		std::replace( szFolder.begin(), szFolder.end(), '/', '\\' );
 		return szFolder.find( "\\flora\\" ) != std::string::npos;
 	}
+	// How far behind its zero cross, as the 2003 camera sees it, a flora kind's
+	// body stands on the ground (world units; a pixel up the screen is two).
+	// A tree on a bare trunk has its cross at the trunk's foot. A fir whose
+	// boughs reach the ground has it at the boughs' front edge, and the body's
+	// middle lies behind: read off each kind's 2003 shadow (the base through
+	// which the picture's cast fits the shadow sprite best, the 2003 artists'
+	// light held; docs/superpowers/specs/2026-10-26-camera-turn-design.md,
+	// "Firs stand on their ground point"). Kinds not listed, bushes among
+	// them, stand on their cross.
+	inline float FloraBodyBehind( const std::string &szPath )
+	{
+		static const struct { const char *pszFolder; float fBehind; } kinds[] =
+		{
+			{ "\\flora\\ussr\\winter\\furbig", 12.0f },
+			{ "\\flora\\ussr\\winter\\furlittle", 16.0f },
+			{ "\\flora\\ussr\\winter\\furmiddle", 20.0f },
+			{ "\\flora\\ussr\\winter\\furmedium", 24.0f },
+			{ "\\flora\\ussr\\winter\\furverybig", 36.0f },
+			{ "\\flora\\ussr\\summer\\_new\\_furlittle", 44.0f },
+		};
+		std::string szFolder = szPath;
+		std::transform( szFolder.begin(), szFolder.end(), szFolder.begin(), ::tolower );
+		std::replace( szFolder.begin(), szFolder.end(), '/', '\\' );
+		while ( !szFolder.empty() && szFolder[szFolder.size() - 1] == '\\' )
+			szFolder.erase( szFolder.size() - 1 );
+		for ( int i = 0; i < sizeof( kinds ) / sizeof( kinds[0] ); ++i )
+		{
+			const std::string szKind = kinds[i].pszFolder;
+			if ( szFolder.size() >= szKind.size() && szFolder.compare( szFolder.size() - szKind.size(), szKind.size(), szKind ) == 0 )
+				return kinds[i].fBehind;
+		}
+		return 0;
+	}
+	// What moves a picture drawn at its zero cross at camera step nStep so
+	// that its body, fBehind behind the cross as the camera sees it, stays on
+	// the ground point it stands on at step 0 (world units). Up the 2003
+	// screen is world (-1, 1); a step turns that by (x, y) -> (y, -x).
+	inline CVec3 BodyShift( const float fBehind, const int nStep )
+	{
+		const float fAxis = fBehind * 0.70710678f;
+		CVec3 vAway( -fAxis, fAxis, 0 );
+		const CVec3 vBody = vAway;
+		for ( int i = 0; i < ( nStep & 3 ); ++i )
+			vAway.Set( vAway.y, -vAway.x, 0 );
+		return vBody - vAway;
+	}
 	// The folder of the side a prop of four sides shows at turn k: its family's
 	// variant k further on.
 	inline std::string FourSidedPath( const std::string &szPath, const int nTurn )
