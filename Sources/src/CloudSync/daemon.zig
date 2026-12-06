@@ -763,6 +763,19 @@ pub const Daemon = struct {
         self.record_path = &.{};
         self.state_dir = &.{};
     }
+
+    /// `shutdown` for a daemon that has to be gone now, whatever it is
+    /// doing: one that was asked to stop a job and did not. On POSIX
+    /// `shutdown` asks (SIGTERM) and waits for the exit, and rclone answers
+    /// the signal by winding down what it runs, which is the very thing that
+    /// did not happen. So the process is killed first, and the wait in
+    /// `shutdown` only collects it. On Windows `shutdown` terminates
+    /// outright already.
+    pub fn shutdownNow(self: *Daemon) void {
+        if (self.stopped) return;
+        if (builtin.os.tag != .windows) std.posix.kill(self.pid, .KILL) catch {};
+        self.shutdown();
+    }
 };
 
 /// Inspect `<game_dir>/cloudsync/daemon.json` and act on it only when all
