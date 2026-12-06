@@ -2972,7 +2972,8 @@ fence corner, a green object cut at a straight line).
 - **Tiers run** (Windows x64 debug, each alone on the installed Game): `camera-turn-sun-game-reads-it` 7 of 7 with
   the two new tests; before the change "a fir stands on its ground point" failed with the numbers above.
   `camera-turn-game-reads-it` 3 of 3, `camera-turn-village-game-reads-it` 4 of 4,
-  `camera-turn-state-game-reads-it` 2 of 2. The other camera turn tiers and the editors' tiers are left to CI.
+  `camera-turn-state-game-reads-it` 2 of 2; `test-map-editor-engine` and `map-editor-smoke` exit 0. The other
+  camera turn tiers and the other editors' tiers are left to CI.
 - **On the map** (`intro_ussr`, the maintainer's places 3985x4976, 282x2544, 1762x4796, 4995x2581 and the fence
   corner 4450x2400, steps 0 to 3, sun turns 0 and 2, before and after): the sheets are
   `zig-out/local-test/winter-1207/sheet-<place>.png`, the review PDF `D:/bk-v2/reviews/trees_turned_2026-12-07.pdf`.
