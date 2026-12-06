@@ -68,7 +68,7 @@ pub const default_job_stop_wait_ms: u32 = 10_000;
 
 /// The per-POST budget of the stop and its status polls: a daemon that
 /// cannot answer these quickly is wedged or gone, and no wait helps.
-const stop_call_deadline: rc.Deadline = .{ .connect_ms = 2_000, .read_ms = 3_000 };
+pub const stop_call_deadline: rc.Deadline = .{ .connect_ms = 2_000, .read_ms = 3_000 };
 
 /// The stall clock: waiting counts against the budget until a progress
 /// reading differs from the last one, which resets it. Pure so the
@@ -323,8 +323,10 @@ pub const Engine = struct {
     daemon_pid: ?i64 = null,
     /// The bisync job this engine started and has not seen finish: set
     /// between `callAsync` and the finished status, and left set only when
-    /// a stop could not be confirmed inside its budget. The next run (and
-    /// the worker's teardown) stops it again before anything else.
+    /// a stop could not be confirmed inside its budget. The worker reads it
+    /// when a run comes back and ends the daemon under such a job before
+    /// the run settles; an engine used without a worker stops the job again
+    /// before its next run.
     active_job: ?rc.JobId = null,
     /// How long a stopped job gets to finish its own cleanup, wall clock.
     job_stop_wait_ms: u32 = default_job_stop_wait_ms,
@@ -1108,8 +1110,9 @@ pub const Engine = struct {
 
     /// Stop the job this engine still has running, if any, waiting up to
     /// `budget_ms` for it to finish. Best-effort: a stop that cannot be
-    /// confirmed leaves `active_job` set for the next caller to try again,
-    /// and never changes the error its caller is already returning.
+    /// confirmed leaves `active_job` set, for the engine's owner to act on
+    /// (the worker ends the daemon) or the next caller to try again, and
+    /// never changes the error its caller is already returning.
     pub fn stopActiveJob(self: *Engine, budget_ms: u32) void {
         const job = self.active_job orelse return;
         if (self.stopJob(job, budget_ms)) self.active_job = null;
@@ -1118,7 +1121,8 @@ pub const Engine = struct {
     /// `job/stop`, then `job/status` until the job reports finished or
     /// `budget_ms` of wall clock has passed. True when the job is known to
     /// be finished — or no longer known to the daemon at all, which only
-    /// happens long after it finished.
+    /// happens long after it finished. A budget of zero asks and does not
+    /// look: never confirmed.
     fn stopJob(self: *Engine, job: rc.JobId, budget_ms: u32) bool {
         const saved = self.client.deadline;
         self.client.deadline = .{
@@ -1140,6 +1144,9 @@ pub const Engine = struct {
             };
             reply.deinit();
         }
+        // No budget: asked, and not waited for. The job is stopping, and
+        // nothing here knows it stopped.
+        if (budget_ms == 0) return false;
 
         while (true) {
             var status = self.client.jobStatus(job) catch |err| return err == error.RcFailed;

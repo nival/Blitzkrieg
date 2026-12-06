@@ -460,14 +460,53 @@ sync and backup, and must stay that way.
     `cloud sync: sync failed: Cancelled`. With it, on Windows x64, the
     cancelled run settled 76 menu frames after the click and the entries came
     back with that.
-  - **The bound, and what it leaves open.** A stop the daemon does not confirm
-    within those ten seconds settles the run all the same (`stopJob` returns
-    false, the run still ends as cancelled), so that a wedged daemon cannot
-    keep the player at a grey menu. The job is then not known to have ended:
-    the engine keeps it as `active_job` and stops it again before the next
-    run or at teardown. For that case the hold ends with the transfer
-    possibly still live; closing it would mean ending the daemon when a stop
-    is not confirmed, which strands bisync's lock, and is not done here.
+  - **A stop that is not confirmed ends the daemon** (the maintainer's
+    decision of 2026-12-06 on the point the skip's fix had left open). A stop
+    the daemon does not confirm within those ten seconds (`stopJob` returns
+    false) used to settle the run all the same, with the job kept as the
+    engine's `active_job` and the transfer possibly still live. Now the
+    worker ends the daemon before it publishes the outcome
+    (`endUnstoppedJob` in `worker.zig`): it reads the token back first, under
+    the stop calls' short deadline, then kills the process
+    (`Daemon.shutdownNow`: SIGKILL before the usual SIGTERM and wait on
+    POSIX, since rclone answers SIGTERM by winding down the job that would
+    not stop; Windows terminates outright as before) and drops the session.
+    The next job starts a daemon of its own. This holds for every way a run
+    comes back without its job seen finished: a cancel, the stall guard, a
+    failed status poll. So a settled run has stopped, and the hold stays
+    bounded: the status poll in flight (its own deadline), the stop's ten
+    seconds, the read-back.
+    - **The cost.** The killed bisync leaves its lock and whatever it had
+      written of its listings. The lock names a pid nothing runs under, so
+      the next run's sweep removes it (`clearStaleLock`,
+      `removed_dead_holder`); bisync runs with `recover`.
+    - **Proof**, `zig build test-cloudsync-worker` with rclone 1.75.0. "A run
+      whose stop is not confirmed ends its session before it settles", against
+      a scripted rc server: after the cancel the next run starts its bisync
+      at once (before the change its first call was a second `job/stop` for
+      the old job), and the teardown stops nothing. "An unstopped job's daemon
+      is gone when its run settles, and the next sync recovers", with the real
+      rclone: a pull of 3 MiB held at 64 KiB/s by `RCLONE_BWLIMIT` is
+      cancelled in the middle with no stop budget (the worker's
+      `job_stop_wait_ms` option; a budget of zero asks and does not look);
+      when the worker reports the run failed as cancelled, no process runs
+      under the daemon's recorded pid and the record is gone (before the
+      change the daemon was still running there); the next sync settles as
+      synced, the file is at home byte for byte and no lock is left.
+      - Windows x64: both pass, four runs in a row; `test-cloudsync-engine`
+        32 of 32, `test-cloudsync-daemon` 28 of 28, `test-cloudsync-abi`,
+        `test-cloudsync-facade` and the Game's `cloud-gate-game-reads-it`
+        pass on the changed library.
+      - macOS arm64 (a throwaway clone on the maintainer's Mac, the same
+        rclone): `test-cloudsync-worker` 24 of 24, `test-cloudsync-engine`
+        32 of 32, `test-cloudsync-daemon` 28 of 28, the live cases among
+        them (18 daemons were started), and no rclone process left
+        afterwards.
+    - **Not looked at:** a daemon that is wedged for real (the test's daemon
+      answers and merely gets no time); a refreshed token's read-back on this
+      path with a real provider; Linux. The unit steps of the sync engine are
+      not in the CI workflow, so CI shows nothing of this beyond the Game's
+      cloud tiers still passing.
   - **The menu's entries are greyed out, not queued.** Each menu names its
     profile entries (`IUIState::GetProfileEntries`): New game and Load game;
     in New game the campaigns, the tutorial, the single missions and the

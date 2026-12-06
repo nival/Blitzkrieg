@@ -19,6 +19,7 @@ const catalogue = @import("catalogue.zig");
 const creds = @import("creds.zig");
 const engine = @import("engine.zig");
 const daemon = @import("daemon.zig");
+const plan = @import("plan.zig");
 const rc = @import("rc.zig");
 
 const io = std.testing.io;
@@ -687,6 +688,283 @@ test "cancelling a running sync stops the bisync job instead of abandoning it" {
     try std.testing.expectEqualStrings("POST /job/stop HTTP/1.1", server.requestLine(2));
     // And it waited for the stopped job to say it finished.
     try std.testing.expectEqualStrings("POST /job/status HTTP/1.1", server.requestLine(3));
+}
+
+test "a run whose stop is not confirmed ends its session before it settles" {
+    // A settled run is read as "the profile is as this run left it": the
+    // game starts a load on that. A job that was asked to stop and was not
+    // seen finished may still be transferring, so the worker must not
+    // settle over it and carry it into the next run; it ends the session
+    // the job lives in (with a daemon of its own, the process). Here the
+    // endpoint is handed in, so what shows is that the session ended: the
+    // next run starts its bisync at once and never asks about job 7 again,
+    // and the teardown has no job left to stop.
+    const gpa = std.testing.allocator;
+
+    var threaded: std.Io.Threaded = .init(gpa, .{});
+    defer threaded.deinit();
+    const tio = threaded.io();
+
+    var fixture = try Fixture.init(gpa);
+    defer fixture.deinit();
+    const game_dir = try fixture.makeDir("game");
+    defer gpa.free(game_dir);
+    const profile_dir = try fixture.makeDir("p1");
+    defer gpa.free(profile_dir);
+    const link_root = try fixture.makeDir("links");
+    defer gpa.free(link_root);
+
+    try engine.savePairingState(gpa, io, game_dir, "hero", .{
+        .paired = true,
+        .last_success_unix = 1,
+        .remote_fingerprint = "fp",
+    });
+
+    const replies = [_][]const u8{
+        ok200("{\"jobid\":7}"), // sync/bisync
+        ok200("{\"finished\":false,\"success\":false,\"error\":\"\",\"group\":\"job/7\"}"), // job/status, held
+        ok200("{}"), // job/stop, with no budget to wait for the job
+        ok200("{\"jobid\":8}"), // the next run's sync/bisync
+        ok200("{\"finished\":true,\"success\":false,\"error\":\"bisync aborted\",\"group\":\"job/8\"}"), // job/status
+    };
+    var server: CannedServer = undefined;
+    try server.start(tio, &replies);
+    server.hold_at = 1;
+    defer server.stop();
+
+    var w = try worker.Worker.create(gpa, tio, .{
+        .game_dir = game_dir,
+        .endpoint = server.endpoint(),
+        .link_roots = .{ .link_root = link_root },
+        .job_stop_wait_ms = 0,
+    });
+    var destroyed = false;
+    defer if (!destroyed) w.destroy();
+
+    const spec: worker.JobSpec = .{
+        .kind = .sync,
+        .path1 = profile_dir,
+        .remote = "bkremote",
+        .profile = "hero",
+        .profile_id = "hero-id",
+        .remote_fingerprint = "fp",
+    };
+    try w.begin(spec);
+
+    var waited: u32 = 0;
+    while (!server.held.load(.acquire) and waited < 10_000) : (waited += 10) sleepMs(tio, 10);
+    try std.testing.expect(server.held.load(.acquire));
+    w.cancel();
+    server.releaseHold();
+
+    const cancelled = pollUntilSettled(w, tio, 15_000);
+    try std.testing.expectEqual(worker.State.failed, cancelled.state);
+    try std.testing.expectEqualStrings("Cancelled", cancelled.errorText());
+    try std.testing.expectEqual(@as(usize, 3), server.served);
+    try std.testing.expectEqualStrings("POST /job/stop HTTP/1.1", server.requestLine(2));
+
+    try w.begin(spec);
+    const next = pollUntilSettled(w, tio, 15_000);
+    try std.testing.expectEqual(worker.State.failed, next.state);
+    try std.testing.expect(!std.mem.eql(u8, "Cancelled", next.errorText()));
+    try std.testing.expectEqual(@as(usize, 5), server.served);
+    try std.testing.expectEqualStrings("POST /sync/bisync HTTP/1.1", server.requestLine(3));
+    try std.testing.expectEqualStrings("POST /job/status HTTP/1.1", server.requestLine(4));
+
+    w.destroy();
+    destroyed = true;
+    try std.testing.expectEqual(@as(usize, 5), server.served);
+}
+
+extern "kernel32" fn SetEnvironmentVariableW(name: [*:0]const u16, value: ?[*:0]const u16) callconv(.winapi) c_int;
+extern "c" fn setenv(name: [*:0]const u8, value: [*:0]const u8, overwrite: c_int) c_int;
+extern "c" fn unsetenv(name: [*:0]const u8) c_int;
+
+/// Sets a variable in this process's own environment, or removes it: the
+/// daemon a worker spawns inherits it, and rclone reads its flags from
+/// there. The only way a test reaches the flags of a daemon it does not
+/// start itself.
+fn setProcessEnv(comptime name: [:0]const u8, comptime value: ?[:0]const u8) void {
+    if (builtin.os.tag == .windows) {
+        const wide_name = std.unicode.utf8ToUtf16LeStringLiteral(name);
+        if (value) |text| {
+            _ = SetEnvironmentVariableW(wide_name, std.unicode.utf8ToUtf16LeStringLiteral(text));
+        } else {
+            _ = SetEnvironmentVariableW(wide_name, null);
+        }
+    } else {
+        if (value) |text| {
+            _ = setenv(name, text, 1);
+        } else {
+            _ = unsetenv(name);
+        }
+    }
+}
+
+/// The pid in the record a spawned daemon leaves in `<game_dir>/cloudsync`,
+/// or null while there is no record.
+fn recordedDaemonPid(gpa: std.mem.Allocator, game_dir: []const u8) ?daemon.Pid {
+    const record_path = path.join(gpa, &.{ game_dir, daemon.state_dir_name, daemon.record_file_name }) catch return null;
+    defer gpa.free(record_path);
+    const text = std.Io.Dir.cwd().readFileAlloc(io, record_path, gpa, .limited(64 * 1024)) catch return null;
+    defer gpa.free(text);
+    const parsed = std.json.parseFromSlice(std.json.Value, gpa, text, .{}) catch return null;
+    defer parsed.deinit();
+    const object = switch (parsed.value) {
+        .object => |o| o,
+        else => return null,
+    };
+    return switch (object.get("pid") orelse return null) {
+        .integer => |n| std.math.cast(daemon.Pid, n),
+        else => null,
+    };
+}
+
+/// Whether `dir` holds an entry whose name starts with `prefix`.
+fn hasEntryStartingWith(dir_path: []const u8, prefix: []const u8) bool {
+    var dir = std.Io.Dir.cwd().openDir(io, dir_path, .{ .iterate = true }) catch return false;
+    defer dir.close(io);
+    var it = dir.iterate();
+    while (it.next(io) catch null) |entry| {
+        if (std.mem.startsWith(u8, entry.name, prefix)) return true;
+    }
+    return false;
+}
+
+test "an unstopped job's daemon is gone when its run settles, and the next sync recovers" {
+    // The same rule with a real rclone. A pull is kept slow by rclone's own
+    // bandwidth limit, the sync is cancelled in the middle of it, and the
+    // stop gets no budget. When the worker reports the run settled, the
+    // daemon that ran the job must be gone, the record of it too: nothing
+    // writes to the profile any more. The next sync then has to live with
+    // what a killed bisync leaves (its lock, its half-written listings)
+    // and bring the file home.
+    const gpa = std.testing.allocator;
+
+    var threaded: std.Io.Threaded = .init(gpa, .{});
+    defer threaded.deinit();
+    const tio = threaded.io();
+
+    const binary = liveRclone(gpa, tio) orelse return;
+    defer gpa.free(binary);
+
+    var fixture = try Fixture.init(gpa);
+    defer fixture.deinit();
+    const game_dir = try fixture.makeDir("game");
+    defer gpa.free(game_dir);
+    const cloud = try fixture.makeDir("cloud");
+    defer gpa.free(cloud);
+    const profile_dir = try fixture.makeDir("p1");
+    defer gpa.free(profile_dir);
+    const link_root = try fixture.makeDir("links");
+    defer gpa.free(link_root);
+
+    const save = try path.join(gpa, &.{ profile_dir, "quick.sav" });
+    defer gpa.free(save);
+    try fixture.write(save, "v1");
+
+    const conf = try path.join(gpa, &.{ game_dir, "cloudsync", "rclone.conf" });
+    defer gpa.free(conf);
+    const conf_text = try std.fmt.allocPrint(gpa, "[bkremote]\ntype = alias\nremote = {s}\n", .{cloud});
+    defer gpa.free(conf_text);
+    try fixture.write(conf, conf_text);
+
+    // 64 KiB a second, and no copy on the server's side, which would pass
+    // the limit by: the three mebibytes below take most of a minute.
+    setProcessEnv("RCLONE_BWLIMIT", "64k");
+    setProcessEnv("RCLONE_DISABLE", "copy");
+    defer setProcessEnv("RCLONE_BWLIMIT", null);
+    defer setProcessEnv("RCLONE_DISABLE", null);
+
+    var binary_slice: []const u8 = binary;
+    var w = try worker.Worker.create(gpa, tio, .{
+        .game_dir = game_dir,
+        .binary_source = .{
+            .context = @ptrCast(&binary_slice),
+            .resolve = resolveFixedBinary,
+        },
+        .link_roots = .{ .link_root = link_root },
+        .job_stop_wait_ms = 0,
+    });
+    defer w.destroy();
+
+    const pair_spec: worker.JobSpec = .{
+        .kind = .pair,
+        .path1 = profile_dir,
+        .remote = "bkremote",
+        .profile = "hero",
+        .profile_id = "hero-id",
+        .remote_fingerprint = "alias:cloud",
+    };
+    var sync_spec = pair_spec;
+    sync_spec.kind = .sync;
+
+    try w.begin(pair_spec);
+    const paired = pollUntilSettled(w, tio, 60_000);
+    try std.testing.expectEqualStrings("", paired.errorText());
+    try std.testing.expectEqual(worker.Outcome.paired, paired.outcome);
+
+    // What the other machine uploaded meanwhile.
+    const payload = try gpa.alloc(u8, 3 * 1024 * 1024);
+    defer gpa.free(payload);
+    var prng = std.Random.DefaultPrng.init(11);
+    prng.random().bytes(payload);
+    const remote_pad = try path.join(gpa, &.{ cloud, "profiles", "hero", "pad.bin" });
+    defer gpa.free(remote_pad);
+    try fixture.write(remote_pad, payload);
+
+    try w.begin(sync_spec);
+
+    // In the middle of the pull: rclone writes to a partial file beside the
+    // name the file will have.
+    var waited: u32 = 0;
+    while (!hasEntryStartingWith(profile_dir, "pad.bin") and waited < 30_000) : (waited += 25) sleepMs(tio, 25);
+    try std.testing.expect(hasEntryStartingWith(profile_dir, "pad.bin"));
+    try std.testing.expectEqual(worker.State.syncing, w.poll().state);
+
+    const pid = recordedDaemonPid(gpa, game_dir) orelse return error.TestUnexpectedResult;
+    const started = daemon.processStartUnixSeconds(tio, pid) orelse return error.TestUnexpectedResult;
+
+    w.cancel();
+    const cancelled = pollUntilSettled(w, tio, 30_000);
+    try std.testing.expectEqual(worker.State.failed, cancelled.state);
+    try std.testing.expectEqualStrings("Cancelled", cancelled.errorText());
+
+    // Settled means stopped: no process under the daemon's pid (or, the
+    // number given out again, not that process), and no record of it.
+    if (daemon.processStartUnixSeconds(tio, pid)) |now_started| {
+        try std.testing.expect(now_started != started);
+    }
+    try std.testing.expectEqual(@as(?daemon.Pid, null), recordedDaemonPid(gpa, game_dir));
+
+    // The next sync, at full speed, on a daemon of its own.
+    setProcessEnv("RCLONE_BWLIMIT", null);
+    try w.begin(sync_spec);
+    const synced = pollUntilSettled(w, tio, 120_000);
+    if (synced.state != .done) {
+        if (try w.errorDetailOwned(gpa)) |detail| {
+            defer gpa.free(detail);
+            std.debug.print("the sync after an ended daemon failed: {s}\n", .{detail});
+        }
+    }
+    try std.testing.expectEqualStrings("", synced.errorText());
+    try std.testing.expectEqual(worker.Outcome.synced, synced.outcome);
+    try std.testing.expect(recordedDaemonPid(gpa, game_dir) != null);
+
+    const local_pad = try path.join(gpa, &.{ profile_dir, "pad.bin" });
+    defer gpa.free(local_pad);
+    const arrived = try std.Io.Dir.cwd().readFileAlloc(io, local_pad, gpa, .limited(payload.len + 1));
+    defer gpa.free(arrived);
+    try std.testing.expectEqualSlices(u8, payload, arrived);
+
+    const workdir = try plan.workdirPath(gpa, game_dir);
+    defer gpa.free(workdir);
+    var dir = try std.Io.Dir.cwd().openDir(io, workdir, .{ .iterate = true });
+    defer dir.close(io);
+    var it = dir.iterate();
+    while (try it.next(io)) |entry| {
+        try std.testing.expect(!std.mem.endsWith(u8, entry.name, plan.lock_suffix));
+    }
 }
 
 fn httpReply(comptime status_line: []const u8, comptime json_body: []const u8) []const u8 {

@@ -34,6 +34,14 @@
 //! and remove its lock — because a job still running when the daemon is
 //! terminated strands a lock that blocks every later sync. So `destroy`
 //! waits at most one deadline, one poll interval and that stop budget.
+//!
+//! A settled run has stopped. Whoever polls reads `.done` or `.failed` as
+//! "the profile is as this run left it" — the game starts a load on that —
+//! so a run does not settle over a job that is still transferring. When the
+//! stop is not confirmed inside its budget the worker ends the daemon before
+//! it publishes the outcome (`endUnstoppedJob`): the stranded lock is the
+//! lesser harm there, it names a dead pid, and the next run's sweep removes
+//! it.
 
 const std = @import("std");
 const builtin = @import("builtin");
@@ -152,6 +160,11 @@ pub const Options = struct {
     /// production leaves the defaults (`%LOCALAPPDATA%\bk` and friends).
     /// Borrowed — the strings must outlive the worker.
     link_roots: plan.Roots = .{},
+    /// How long a run waits on a bisync job it stopped; null keeps
+    /// `engine.default_job_stop_wait_ms`. Tests pass zero to get a stop
+    /// that is not confirmed, a daemon that hangs on demand being hard to
+    /// come by.
+    job_stop_wait_ms: ?u32 = null,
 };
 
 pub const CreateError = Allocator.Error || error{ConcurrencyUnavailable};
@@ -180,6 +193,7 @@ pub const Worker = struct {
     endpoint: ?rc.Endpoint,
     deadline: ?rc.Deadline,
     binary_source: ?BinarySource,
+    job_stop_wait_ms: ?u32 = null,
     link_roots: plan.Roots,
 
     mutex: Io.Mutex = .init,
@@ -244,6 +258,7 @@ pub const Worker = struct {
             .deadline = options.deadline,
             .binary_source = options.binary_source,
             .link_roots = options.link_roots,
+            .job_stop_wait_ms = options.job_stop_wait_ms,
         };
 
         // `concurrent`, not `async`: the whole point is a task that runs
@@ -382,6 +397,11 @@ pub const Worker = struct {
         daemon_box: ?daemon.Daemon = null,
         client: ?rc.Client = null,
         eng: ?engine.Engine = null,
+        /// The daemon was ended under a job it would not stop
+        /// (`endUnstoppedJob`). The engine and the client stay until the
+        /// job's outcome has been published from them; `execute` then drops
+        /// the session, and the next job builds a new one.
+        ended: bool = false,
 
         fn deinit(self: *Session) void {
             if (self.eng) |*e| {
@@ -487,6 +507,9 @@ pub const Worker = struct {
         }
 
         const eng = self.ensureSession(session) orelse return;
+        // Registered first, so that it runs last: after the outcome has been
+        // published from the engine's own words.
+        defer if (session.ended) session.deinit();
 
         // Credentials are re-applied to the daemon at every job start, not
         // once per session: the dialog edits `cloud.credentials` while the
@@ -500,8 +523,9 @@ pub const Worker = struct {
 
         // And read back after every session job, failed ones included: the
         // token refresh happens before the operation that then failed, and
-        // a refreshed token never read back is lost with the daemon.
-        defer self.readBackConfig(session);
+        // a refreshed token never read back is lost with the daemon. A
+        // daemon ended under its job was asked before it went.
+        defer if (!session.ended) self.readBackConfig(session);
 
         self.publishState(switch (box.kind) {
             .pair, .repair => .pairing,
@@ -520,6 +544,7 @@ pub const Worker = struct {
         switch (box.kind) {
             .pair => {
                 var outcome = eng.pair(box.ctx) catch |err| {
+                    self.endUnstoppedJob(session, eng);
                     self.publishRunFailure(eng, err);
                     return;
                 };
@@ -530,6 +555,7 @@ pub const Worker = struct {
             // writes replaces the old one, and the menu reads "paired".
             .repair => {
                 var outcome = eng.repair(box.ctx) catch |err| {
+                    self.endUnstoppedJob(session, eng);
                     self.publishRunFailure(eng, err);
                     return;
                 };
@@ -538,6 +564,7 @@ pub const Worker = struct {
             },
             .sync => {
                 const run_id = eng.syncOnce(box.ctx) catch |err| {
+                    self.endUnstoppedJob(session, eng);
                     self.publishRunFailure(eng, err);
                     return;
                 };
@@ -602,6 +629,48 @@ pub const Worker = struct {
             .config_create => self.runConfigCreate(eng),
             .test_connection => self.probeAndPublish(eng, box.ctx.remote),
         }
+    }
+
+    /// A run came back without its bisync job seen finished: the job was
+    /// asked to stop — a cancel, the stall guard, a status poll that failed
+    /// — and did not report finished inside the engine's budget, so rclone
+    /// may still be transferring. The run is about to settle, and a settled
+    /// run is read as "nothing of it writes any more". So the daemon is
+    /// ended here, the process gone before the outcome is published. A run
+    /// that succeeded saw its job finish and never comes here.
+    ///
+    /// Ending the daemon under a running bisync strands its lock, the harm
+    /// the stop and its wait exist to avoid; it is accepted only here,
+    /// where the wait did not help. That lock names a pid nothing runs
+    /// under any more, which the next run's sweep removes
+    /// (`engine.clearStaleLock`), and bisync is run with `recover`.
+    ///
+    /// The token first: one that rclone refreshed inside this job is lost
+    /// with the daemon unless it is read back while there is one. Under the
+    /// stop calls' short deadline, since a daemon that did not stop its job
+    /// may not answer either.
+    ///
+    /// With an endpoint handed in there is no process of ours to end; the
+    /// session is dropped all the same, so that the job is not carried into
+    /// the next run.
+    fn endUnstoppedJob(self: *Worker, session: *Session, eng: *engine.Engine) void {
+        if (eng.active_job == null) return;
+
+        if (session.client) |*client| {
+            const saved = client.deadline;
+            client.deadline = .{
+                .connect_ms = @min(saved.connect_ms, engine.stop_call_deadline.connect_ms),
+                .read_ms = @min(saved.read_ms, engine.stop_call_deadline.read_ms),
+            };
+            defer client.deadline = saved;
+            self.readBackConfig(session);
+        }
+
+        if (session.daemon_box) |*d| d.shutdownNow();
+        session.daemon_box = null;
+        // It ended with its process.
+        eng.active_job = null;
+        session.ended = true;
     }
 
     /// The connection probe as a job's whole outcome: `.connection_ok`, or
@@ -686,6 +755,7 @@ pub const Worker = struct {
         // with what is on disk at its own start.
         session.eng = engine.Engine.init(self.gpa, self.io, &session.client.?);
         session.eng.?.cancel = &self.cancel_flag;
+        if (self.job_stop_wait_ms) |ms| session.eng.?.job_stop_wait_ms = ms;
         // Our own daemon's pid: a bisync lock naming it, while no job of
         // ours runs, is a leftover of one of our own interrupted runs.
         if (session.daemon_box) |*d| session.eng.?.daemon_pid = @intCast(d.pid);
