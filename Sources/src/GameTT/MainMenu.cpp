@@ -80,7 +80,7 @@ int CICMainMenu::operator&( IStructureSaver &ss )
 	saver.Add( 3, &szNextICConfig );
 	return 0;
 }
-CInterfaceMainMenu::CInterfaceMainMenu() : CInterfaceInterMission( "InterMission" ), nActiveState( 0 ), nCloudLastState( 0 ), bCloudSkipRequested( false ), bCloudRetryRequested( false )
+CInterfaceMainMenu::CInterfaceMainMenu() : CInterfaceInterMission( "InterMission" ), nActiveState( 0 ), nCloudLastState( 0 ), bCloudSkipRequested( false ), bCloudRetryRequested( false ), bCloudHold( false )
 {
 	mainMenuState.Init( this );
 	newGameState.Init( this );
@@ -309,6 +309,14 @@ void CInterfaceMainMenu::RefreshCloudIndicator()
 			bCloudSkipRequested = false;
 		bCloudRetryRequested = false;
 	}
+	// The hold is the run's: on while it is live, the skip taken or not. The
+	// skip only asks the run to stop, and until the main loop reports it
+	// settled the transfer may still be writing a save; the entries come back
+	// with that settle, a moment after the click (the engine's wait for the
+	// stop is bounded). The label answers the click at once. A layout
+	// without the indicator (a mod's own main menu) returned above and holds
+	// nothing.
+	SetCloudHold( bRunning );
 	std::string szKey;
 	bool bClickable = false;
 	switch ( nState )
@@ -382,6 +390,48 @@ void CInterfaceMainMenu::RefreshCloudIndicator()
 	pElement->SetWindowText( 0, ToWordString( wszText ) );
 	pElement->EnableWindow( bClickable );
 	pElement->ShowWindow( UI_SW_SHOW_DONT_MOVE_UP );
+}
+// Greys out, or gives back, every menu's profile entries. All the menus at
+// once, not only the one on screen: the hold begins and ends with the run,
+// wherever the player is at that moment, and a menu entered later must show
+// what holds now. Nothing here runs while cloud sync is off - the state never
+// leaves idle, so the hold never changes.
+void CInterfaceMainMenu::SetCloudHold( bool bHold )
+{
+	if ( bHold == bCloudHold )
+		return;
+	bCloudHold = bHold;
+	for ( int i = 0; i < states.size(); ++i )
+		ApplyCloudHold( states[i] );
+	NStr::DebugTrace( "cloud sync: the menu %s its profile entries\n", bHold ? "holds" : "gives back" );
+}
+void CInterfaceMainMenu::ApplyCloudHold( IUIState *pState )
+{
+	const int *pEntries = pState->GetProfileEntries();
+	if ( pEntries == 0 || pUIScreen == 0 )
+		return;
+	// Every menu numbers its buttons from 10001 again, and the screen's own
+	// GetChildByID answers with the first menu that has the id: an entry is
+	// looked up in its own menu.
+	IUIElement *pElement = pUIScreen->GetChildByID( pState->GetMenuID() );
+	if ( pElement == 0 )
+		return;
+	IUIContainer *pMenu = checked_cast<IUIContainer*>( pElement );
+	for ( ; *pEntries != 0; ++pEntries )
+	{
+		if ( IUIElement *pEntry = pMenu->GetChildByID( *pEntries ) )
+			pEntry->EnableWindow( !bCloudHold );
+	}
+}
+bool CInterfaceMainMenu::IsProfileEntry( int nEventID ) const
+{
+	const int *pEntries = states[nActiveState]->GetProfileEntries();
+	for ( ; pEntries != 0 && *pEntries != 0; ++pEntries )
+	{
+		if ( *pEntries == nEventID )
+			return true;
+	}
+	return false;
 }
 bool CInterfaceMainMenu::StepLocal( bool bAppActive )
 {
@@ -460,6 +510,19 @@ bool CInterfaceMainMenu::ProcessMessage( const SGameMessage &msg )
 	if ( CInterfaceInterMission::ProcessMessage( msg ) )
 		return true;
 
+	// A held entry's message still arrives without its button: the keyboard's
+	// binds post it (Enter is the first entry of every menu), and so does the
+	// harness. The state is read again first, so a run that went live since
+	// the last step holds already.
+	if ( IsProfileEntry( msg.nEventID ) )
+	{
+		RefreshCloudIndicator();
+		if ( bCloudHold )
+		{
+			NStr::DebugTrace( "cloud sync: menu entry %d held while the sync is live\n", msg.nEventID );
+			return true;
+		}
+	}
 	return states[nActiveState]->ProcessMessage( msg );
 }
 void CInterfaceMainMenu::SetActiveState( int nState )
@@ -467,4 +530,8 @@ void CInterfaceMainMenu::SetActiveState( int nState )
 	states[nActiveState]->Hide();
 	nActiveState = nState;
 	states[nActiveState]->Show();
+	// A menu's Show may set its buttons itself (the campaigns'); the hold
+	// goes over it.
+	if ( bCloudHold )
+		ApplyCloudHold( states[nActiveState] );
 }

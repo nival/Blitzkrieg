@@ -134,6 +134,10 @@ pub const ListError = rc.RcError || Allocator.Error;
 
 /// Every snapshot for `profile`, all hosts, newest first. A backup root that
 /// does not exist yet lists as empty — no machine has ever snapshotted.
+/// Every other refusal goes back to the caller as `RcFailed`, the reason
+/// still in `client.lastFailure()`: expired credentials, a refused
+/// permission and an unreachable remote all arrive as that same error, and
+/// answered with an empty list they told the player there were no backups.
 pub fn listBackups(
     gpa: Allocator,
     client: *rc.Client,
@@ -160,7 +164,10 @@ pub fn listBackups(
     defer entries.deinit(gpa);
 
     var reply = client.call("operations/list", .{ .object = object }) catch |err| switch (err) {
-        error.RcFailed => return .{ .arena = arena, .entries = &.{} },
+        error.RcFailed => {
+            if (backupRootMissing(client)) return .{ .arena = arena, .entries = &.{} };
+            return error.RcFailed;
+        },
         else => |e| return e,
     };
     defer reply.deinit();
@@ -215,6 +222,16 @@ pub fn listBackups(
     return .{ .arena = arena, .entries = try alloc.dupe(BackupEntry, entries.items) };
 }
 
+/// Whether the listing just refused was refused because the backup root is
+/// not there: rclone's `directory not found` (captured, v1.75.0: `error in
+/// ListJSON: directory not found`), read through the engine's classifier so
+/// the causes keep their order — a reply that names a refused login as well
+/// is that refusal, not a missing folder.
+fn backupRootMissing(client: *const rc.Client) bool {
+    const failure = client.lastFailure() orelse return false;
+    return engine.classify(failure, "") == .remote_missing;
+}
+
 fn newestFirstEntry(_: void, a: BackupEntry, b: BackupEntry) bool {
     if (a.timestamp != b.timestamp) return a.timestamp > b.timestamp;
     return std.mem.order(u8, a.id, b.id) == .gt;
@@ -223,7 +240,9 @@ fn newestFirstEntry(_: void, a: BackupEntry, b: BackupEntry) bool {
 /// Delete the oldest snapshots beyond `keep_per_host` — per host, never
 /// globally: a machine idle for months must not lose its history because
 /// another machine is busy. The newest entry of every host survives whatever
-/// the retention setting says. Returns how many were removed.
+/// the retention setting says. Returns how many were removed. A listing that
+/// fails is returned before anything is counted or deleted: retention acts
+/// on a whole listing or not at all.
 pub fn pruneBackups(
     gpa: Allocator,
     client: *rc.Client,
@@ -776,6 +795,18 @@ pub fn undoRestore(gpa: Allocator, io: Io, profile_dir: []const u8) UndoError!Un
 /// substitutes the local block wherever the key is GFX-prefixed and the
 /// local file has one; everything else — other items, binds, surrounding
 /// structure — passes through from the backup byte-for-byte.
+///
+/// A `GFX.` key only the local file has is kept as well: a backup from an
+/// older version knows nothing of a display setting added since, and
+/// walking the backup alone dropped it, so the setting fell back to its
+/// default — the monitor layout lost by exactly the merge that exists to
+/// keep it. Those local items are added behind the backup's last keyed
+/// item, which is the end of the option list (`<Vars>`); items without a
+/// `<KeyName>` — the binds, the variables — are other lists, and nothing is
+/// added to them. Each added item is the local file's own bytes, like a
+/// substituted one, behind whatever the backup puts between two items: none
+/// in the single line the game writes, a line break and indentation in a
+/// file laid out by hand, in the backup's own line ending either way.
 pub fn mergeConfig(
     gpa: Allocator,
     local_cfg: []const u8,
@@ -784,24 +815,114 @@ pub fn mergeConfig(
     var out: std.ArrayList(u8) = .empty;
     errdefer out.deinit(gpa);
 
+    const spot = optionListEnd(restored_cfg) orelse {
+        // No option list to add to: not a config of ours, and it passes
+        // through as it is.
+        try appendMerged(gpa, &out, local_cfg, restored_cfg);
+        return out.toOwnedSlice(gpa);
+    };
+
+    var added: std.ArrayList(u8) = .empty;
+    defer added.deinit(gpa);
     var index: usize = 0;
-    while (nextItem(restored_cfg, index)) |block| {
-        try out.appendSlice(gpa, restored_cfg[index..block.start]);
-        const item = restored_cfg[block.start..block.end];
+    while (nextItem(local_cfg, index)) |block| {
+        const item = local_cfg[block.start..block.end];
+        index = block.end;
+        const key = keyNameOf(item) orelse continue;
+        if (!std.mem.startsWith(u8, key, "GFX.")) continue;
+        if (findItemByKey(restored_cfg, key) != null) continue;
+        // A key the local file holds twice is added once, as its first item:
+        // the one a substitution would have taken.
+        if (findItemByKey(local_cfg, key).?.ptr != item.ptr) continue;
+        try added.appendSlice(gpa, spot.separator);
+        try added.appendSlice(gpa, item);
+    }
+    if (added.items.len == 0) {
+        // Nothing local-only: the backup's text is not touched at all, an
+        // empty list written `<Vars/>` included.
+        try appendMerged(gpa, &out, local_cfg, restored_cfg);
+        return out.toOwnedSlice(gpa);
+    }
+
+    try appendMerged(gpa, &out, local_cfg, restored_cfg[0..spot.at]);
+    try out.appendSlice(gpa, spot.open);
+    try out.appendSlice(gpa, added.items);
+    try out.appendSlice(gpa, spot.close);
+    try appendMerged(gpa, &out, local_cfg, restored_cfg[spot.at + spot.replaces ..]);
+    return out.toOwnedSlice(gpa);
+}
+
+/// The substitution walk over `text`, a whole backup or a stretch of one
+/// that ends where an item ends: local blocks for the `GFX.` keys both
+/// files have, everything else as it stands.
+fn appendMerged(
+    gpa: Allocator,
+    out: *std.ArrayList(u8),
+    local_cfg: []const u8,
+    text: []const u8,
+) Allocator.Error!void {
+    var index: usize = 0;
+    while (nextItem(text, index)) |block| {
+        try out.appendSlice(gpa, text[index..block.start]);
+        const item = text[block.start..block.end];
+        index = block.end;
         if (keyNameOf(item)) |key| {
             if (std.mem.startsWith(u8, key, "GFX.")) {
                 if (findItemByKey(local_cfg, key)) |local_item| {
                     try out.appendSlice(gpa, local_item);
-                    index = block.end;
                     continue;
                 }
             }
         }
         try out.appendSlice(gpa, item);
+    }
+    try out.appendSlice(gpa, text[index..]);
+}
+
+/// Where a backup's option list takes one more item.
+const ListEnd = struct {
+    /// Offset into the backup's text.
+    at: usize,
+    /// How many of the backup's bytes the added items stand in for: none,
+    /// or the whole of an empty list written `<Vars/>`, which has to open
+    /// to hold an item — `open` and `close` are then its two tags.
+    replaces: usize = 0,
+    open: []const u8 = "",
+    close: []const u8 = "",
+    /// What the backup puts between two items of the list.
+    separator: []const u8 = "",
+};
+
+/// The end of the backup's option list: behind its last keyed item. A
+/// backup without a single keyed item still has the list when it is a
+/// config at all — empty, as `<Vars></Vars>` or `<Vars/>` — and restoring
+/// it by merge must keep the local display settings like any other; only a
+/// file with no option list (a foreign file someone put beside the
+/// snapshots) has no such place.
+fn optionListEnd(text: []const u8) ?ListEnd {
+    var last: ?ItemSpan = null;
+    var index: usize = 0;
+    while (nextItem(text, index)) |block| {
+        if (keyNameOf(text[block.start..block.end]) != null) last = block;
         index = block.end;
     }
-    try out.appendSlice(gpa, restored_cfg[index..]);
-    return out.toOwnedSlice(gpa);
+    if (last) |item| {
+        var start = item.start;
+        while (start > 0 and std.mem.indexOfScalar(u8, " \t\r\n", text[start - 1]) != null) start -= 1;
+        return .{ .at = item.end, .separator = text[start..item.start] };
+    }
+
+    if (std.mem.indexOf(u8, text, "</Vars>")) |close| return .{ .at = close };
+    const open = std.mem.indexOf(u8, text, "<Vars") orelse return null;
+    var end = open + "<Vars".len;
+    while (end < text.len and std.mem.indexOfScalar(u8, " \t\r\n", text[end]) != null) end += 1;
+    if (!std.mem.startsWith(u8, text[end..], "/>")) return null;
+    return .{
+        .at = open,
+        .replaces = end + "/>".len - open,
+        .open = "<Vars>",
+        .close = "</Vars>",
+    };
 }
 
 const ItemSpan = struct { start: usize, end: usize };

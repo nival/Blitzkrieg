@@ -1894,6 +1894,12 @@ jobs:
           BK_REQUIRE_ENGINE: "1"
         run: zig build cloud-repair-game-reads-it -Dtarget=x86_64-linux-gnu -Dtest-mode=run
 
+      - name: A live cloud sync holds a load until it settles or is skipped
+        if: matrix.part == 'all'
+        env:
+          BK_REQUIRE_ENGINE: "1"
+        run: zig build cloud-gate-game-reads-it -Dtarget=x86_64-linux-gnu -Dtest-mode=run
+
       - name: A replay plays back the recorded battle
         if: matrix.part == 'all'
         env:

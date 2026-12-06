@@ -23,6 +23,14 @@ class CInterfaceMainMenu : public CInterfaceInterMission
 	bool bCloudSkipRequested;
 	bool bCloudRetryRequested;
 	void RefreshCloudIndicator();
+	// A live run may still replace the profile's saves, so the entries that
+	// read or write them (IUIState::GetProfileEntries) are greyed out and
+	// their messages dropped for as long as the run is live: until it settles,
+	// which after the indicator's skip is when its transfer has been stopped.
+	bool bCloudHold;
+	void SetCloudHold( bool bHold );
+	void ApplyCloudHold( IUIState *pState );
+	bool IsProfileEntry( int nEventID ) const;
 	// The labels this menu copies out of the text manager (the version, the
 	// profile line, the header, the cloud indicator and its Retry) and the
 	// Text.LanguageLoaded they were set in: a language switched while the

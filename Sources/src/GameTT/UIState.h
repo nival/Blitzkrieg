@@ -15,8 +15,15 @@ public:
 	virtual ~IUIState() {}
 	void Init( CInterfaceMainMenu *pMainMenu ) { pMainInterface = pMainMenu; }
 	CInterfaceMainMenu *GetMainInterface() { return pMainInterface; }
+	int GetMenuID() const { return nMenuID; }
 
 	virtual bool ProcessMessage( const SGameMessage &msg ) = 0;
+	// The entries of this menu that read or write the profile's saves or its
+	// campaign progress, as a 0-terminated list of their element ids; 0 for a
+	// menu that has none. The main menu holds them while a cloud sync run is
+	// live (CInterfaceMainMenu::SetCloudHold): the run may still replace what
+	// they would read.
+	virtual const int *GetProfileEntries() const { return 0; }
 	virtual void Show();
 	virtual void Hide();
 	// The menu's header (element 20001) is a copy of the title text; the
@@ -67,6 +74,7 @@ public:
 	CUIMainMenuState() : IUIState( 2000, "imheader-mainmenu-header" ) {}
 
 	virtual bool ProcessMessage( const SGameMessage &msg );
+	virtual const int *GetProfileEntries() const;
 };
 class CUINewGameState : public IUIState
 {
@@ -74,6 +82,7 @@ public:
 	CUINewGameState() : IUIState( 2001, "imheader-newgame-header" ) {}
 	virtual void Show();
 	virtual bool ProcessMessage( const SGameMessage &msg );
+	virtual const int *GetProfileEntries() const;
 };
 class CUISelectCampaignState : public IUIState
 {
@@ -82,6 +91,7 @@ public:
 
 	virtual void Show();
 	virtual bool ProcessMessage( const SGameMessage &msg );
+	virtual const int *GetProfileEntries() const;
 };
 class CUIOptionsState : public IUIState
 {
@@ -89,6 +99,7 @@ public:
 	CUIOptionsState() : IUIState( 2003, "imheader-options-header" ) {}
 
 	virtual bool ProcessMessage( const SGameMessage &msg );
+	virtual const int *GetProfileEntries() const;
 };
 class CUIMultiplayerState : public IUIState
 {
@@ -104,6 +115,7 @@ public:
 	CUICustomGameState () : IUIState( 2005, "Textes\\UI\\Intermission\\MainMenu\\CustomGame\\caption" ) {  }
 	
 	virtual bool ProcessMessage( const SGameMessage &msg );
+	virtual const int *GetProfileEntries() const;
 };
 class CUILoadGameState : public IUIState
 {
@@ -111,6 +123,7 @@ public:
 	CUILoadGameState () : IUIState( 2006, "Textes\\UI\\Intermission\\MainMenu\\LoadGame\\caption" ) {  }
 	
 	virtual bool ProcessMessage( const SGameMessage &msg );
+	virtual const int *GetProfileEntries() const;
 };
 class CUICreditsState : public IUIState
 {
@@ -128,5 +141,6 @@ public:
 	CUIDemoMainMenuState() : IUIState( 2008, "imheader-mainmenu-header" ) {}
 
 	virtual bool ProcessMessage( const SGameMessage &msg );
+	virtual const int *GetProfileEntries() const;
 };
 #endif		//__UI_STATE_H__

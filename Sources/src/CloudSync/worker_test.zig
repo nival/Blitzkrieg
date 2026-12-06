@@ -1232,6 +1232,170 @@ test "an unrefreshable token reports auth_failed and stays out of logs and error
     try std.testing.expect(std.mem.indexOf(u8, log_text, "dead-refresh-value") == null);
 }
 
+// -- The backup listing's failures ---------------------------------------------
+//
+// rclone answers every refusal with the same HTTP 500, and the listing took
+// all of them for "no machine has snapshotted yet": expired credentials or an
+// unreachable service showed the player an empty backup browser. Only the
+// missing root lists as empty; every other refusal settles `.failed`, its
+// classified outcome leading the text, which is what the browser picks its
+// status line from.
+
+test "a refused backup listing reports its cause, and only a missing root lists as empty" {
+    const gpa = std.testing.allocator;
+    var threaded: std.Io.Threaded = .init(gpa, .{});
+    defer threaded.deinit();
+    const tio = threaded.io();
+
+    var fixture = try Fixture.init(gpa);
+    defer fixture.deinit();
+    const game_dir = try fixture.makeDir("game");
+    defer gpa.free(game_dir);
+    const profile_dir = try fixture.makeDir("p1");
+    defer gpa.free(profile_dir);
+    const link_root = try fixture.makeDir("links");
+    defer gpa.free(link_root);
+
+    // No cloud.credentials on purpose: nothing is applied or read back, so
+    // every request the stub serves is a job's own.
+    const replies = [_][]const u8{
+        // A connection test that cannot reach the service. The engine keeps
+        // this text, and no later job may publish it as its own.
+        httpReply("HTTP/1.1 500 Internal Server Error",
+            \\{"error":"error in ListJSON: dial tcp 127.0.0.1:9: connect: connection refused","status":500}
+        ),
+        // The listing, refused for the login.
+        httpReply("HTTP/1.1 500 Internal Server Error",
+            \\{"error":"error in ListJSON: couldn't list directory: 401 Unauthorized","status":500}
+        ),
+        // The listing of a root nothing was ever snapshotted into, as
+        // captured from v1.75.0.
+        httpReply("HTTP/1.1 500 Internal Server Error",
+            \\{"error":"error in ListJSON: directory not found","status":500}
+        ),
+        // A restore's download, refused.
+        httpReply("HTTP/1.1 500 Internal Server Error",
+            \\{"error":"failed to open source object: 403 Forbidden","status":500}
+        ),
+    };
+    var server: CannedServer = undefined;
+    try server.start(tio, &replies);
+    defer server.stop();
+
+    var w = try worker.Worker.create(gpa, tio, .{
+        .game_dir = game_dir,
+        .endpoint = server.endpoint(),
+        .link_roots = .{ .link_root = link_root },
+    });
+    defer w.destroy();
+
+    try w.begin(.{ .kind = .test_connection, .remote = "bkremote" });
+    const probe = pollUntilSettled(w, tio, 10_000);
+    try std.testing.expectEqual(worker.State.failed, probe.state);
+    try std.testing.expect(std.mem.startsWith(u8, probe.errorText(), "remote_unreachable: "));
+
+    // Refused for the login: failed, by its own cause and in rclone's own
+    // words — not the probe's, and not an empty list.
+    try w.begin(.{ .kind = .list_backups, .remote = "bkremote", .profile = "hero" });
+    const refused = pollUntilSettled(w, tio, 10_000);
+    try std.testing.expectEqual(worker.State.failed, refused.state);
+    try std.testing.expectEqual(worker.Outcome.failed, refused.outcome);
+    try std.testing.expectEqualStrings(
+        "auth_failed: error in ListJSON: couldn't list directory: 401 Unauthorized",
+        refused.errorText(),
+    );
+    var entry: [512]u8 = undefined;
+    try std.testing.expect(w.backupEntryJson(0, &entry) == null);
+
+    // The missing root alone is "no backups yet".
+    try w.begin(.{ .kind = .list_backups, .remote = "bkremote", .profile = "hero" });
+    const empty = pollUntilSettled(w, tio, 10_000);
+    try std.testing.expectEqual(worker.State.done, empty.state);
+    try std.testing.expectEqual(worker.Outcome.backups_listed, empty.outcome);
+    try std.testing.expect(w.backupEntryJson(0, &entry) == null);
+
+    // A restore's download speaks for itself the same way.
+    try w.begin(.{
+        .kind = .restore_stage,
+        .path1 = profile_dir,
+        .remote = "bkremote",
+        .profile = "hero",
+        .entry_id = "HostA/20260821T100000Z-cccccccc.cfg",
+    });
+    const restore = pollUntilSettled(w, tio, 10_000);
+    try std.testing.expectEqual(worker.State.failed, restore.state);
+    try std.testing.expectEqualStrings(
+        "auth_failed: failed to open source object: 403 Forbidden",
+        restore.errorText(),
+    );
+
+    try std.testing.expectEqual(@as(usize, 4), server.served);
+    try std.testing.expectEqualStrings("POST /operations/list HTTP/1.1", server.requestLine(0));
+    try std.testing.expectEqualStrings("POST /operations/list HTTP/1.1", server.requestLine(1));
+    try std.testing.expectEqualStrings("POST /operations/list HTTP/1.1", server.requestLine(2));
+    try std.testing.expectEqualStrings("POST /operations/copyfile HTTP/1.1", server.requestLine(3));
+}
+
+test "a backup listing with an unrefreshable token reports auth_failed, not an empty list" {
+    const gpa = std.testing.allocator;
+    var threaded: std.Io.Threaded = .init(gpa, .{});
+    defer threaded.deinit();
+    const tio = threaded.io();
+
+    const binary = liveRclone(gpa, tio) orelse return;
+    defer gpa.free(binary);
+
+    var fixture = try Fixture.init(gpa);
+    defer fixture.deinit();
+    const game_dir = try fixture.makeDir("game");
+    defer gpa.free(game_dir);
+
+    // The revoked grant of the case above, and a real daemon: the listing
+    // is rclone's own, and so are its words for the refusal.
+    const refused = httpReply(
+        "HTTP/1.1 400 Bad Request",
+        "{\"error\":\"invalid_grant\",\"error_description\":\"Token has been revoked.\"}",
+    );
+    const deny: [16][]const u8 = @splat(refused);
+    var provider: CannedServer = undefined;
+    try provider.start(tio, &deny);
+    defer provider.stop();
+
+    const doc = try std.fmt.allocPrint(gpa,
+        \\{{"backend":"drive","remote_root":"","fingerprint":"drive:#x",
+        \\"options":{{"client_id":"fake-id","client_secret":"fake-secret",
+        \\"token_url":"http://127.0.0.1:{d}/token",
+        \\"token":"{{\"access_token\":\"expired-token-value\",\"token_type\":\"Bearer\",\"refresh_token\":\"dead-refresh-value\",\"expiry\":\"2020-01-01T00:00:00Z\"}}"}},
+        \\"secret_options":["client_secret","token"],"password_options":[],
+        \\"rclone_path":null}}
+    , .{provider.port});
+    defer gpa.free(doc);
+    const creds_at = try path.join(gpa, &.{ game_dir, creds.default_path });
+    defer gpa.free(creds_at);
+    try fixture.write(creds_at, doc);
+
+    var d = try daemon.Daemon.spawn(gpa, tio, .{ .binary = binary, .game_dir = game_dir });
+    defer d.shutdown();
+    try d.waitReady(daemon.ready_timeout_ms);
+
+    var w = try worker.Worker.create(gpa, tio, .{
+        .game_dir = game_dir,
+        .endpoint = d.endpoint(),
+    });
+    defer w.destroy();
+
+    try w.begin(.{ .kind = .list_backups, .remote = creds.sync_remote_name, .profile = "hero" });
+    const settled = pollUntilSettled(w, tio, 45_000);
+
+    try std.testing.expectEqual(worker.State.failed, settled.state);
+    const text = settled.errorText();
+    try std.testing.expect(std.mem.startsWith(u8, text, "auth_failed: "));
+    try std.testing.expect(std.mem.indexOf(u8, text, "expired-token-value") == null);
+    try std.testing.expect(std.mem.indexOf(u8, text, "dead-refresh-value") == null);
+    var entry: [512]u8 = undefined;
+    try std.testing.expect(w.backupEntryJson(0, &entry) == null);
+}
+
 test "a save during the job wins over the read-back" {
     const gpa = std.testing.allocator;
     var threaded: std.Io.Threaded = .init(gpa, .{});

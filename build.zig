@@ -3258,6 +3258,31 @@ pub fn build(b: *std.Build) void {
     cloud_repair_game_step.dependOn(&cloud_repair_game_tests.step);
     if (test_mode == .run) cloud_repair_game_step.dependOn(&cloud_repair_game_run.step);
 
+    // The hold a live cloud sync puts on the profile, on the real Game
+    // (tools/zig/cloud_gate_game_reads_it.zig): a startup sync against a
+    // local-filesystem remote in zig-out/local-test, slowed by rclone's own
+    // bandwidth limit, with a load asked for from the menu and from the command
+    // line while it is live. Desktop and GPU, so not part of `test`.
+    const cloud_gate_game_module = b.createModule(.{
+        .root_source_file = b.path("tools/zig/cloud_gate_game_reads_it.zig"),
+        .target = target,
+        .optimize = .debug,
+    });
+    if (target.result.abi == .msvc) {
+        addMsvcLibraryPaths(b, cloud_gate_game_module, toolchain);
+    }
+    // The filter keeps the tests of the modules this one imports out of the run
+    // (l10n_measure's own need hb-view, which the tier does not).
+    const cloud_gate_game_tests = b.addTest(.{ .root_module = cloud_gate_game_module, .filters = &.{"a live startup sync holds a load"} });
+    const cloud_gate_game_run = b.addRunArtifact(cloud_gate_game_tests);
+    cloud_gate_game_run.setCwd(b.path("."));
+    cloud_gate_game_run.setEnvironmentVariable("BK_CLOUD_GATE_GAME", rootPath(b, b.fmt("{s}/{s}", .{ stage_root, stage_game_name })));
+    cloud_gate_game_run.has_side_effects = true;
+    cloud_gate_game_run.step.dependOn(install_game_step);
+    const cloud_gate_game_step = b.step("cloud-gate-game-reads-it", "On the real Game, keep a startup sync against a local-filesystem remote live with rclone's bandwidth limit and prove that a load, asked for from the main menu or by a save on the command line, does not start while the sync is live, starts when it settles and, after the indicator's skip, starts only once the cancelled run has stopped");
+    cloud_gate_game_step.dependOn(&cloud_gate_game_tests.step);
+    if (test_mode == .run) cloud_gate_game_step.dependOn(&cloud_gate_game_run.step);
+
     // The generated building views on the real Game (M005 S04,
     // tools/zig/building_views_game_reads_it.zig): bk-views side writes them
     // into a scratch mod, side k of both families stands on map k, and each
