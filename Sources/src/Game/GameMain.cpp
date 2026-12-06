@@ -1303,6 +1303,8 @@ int RunGame( const BkGameLaunchInfo &launch )
 			// the focused edit box through the platform text path; no commas or
 			// colons - they are the schedule's separators) | wheel=<delta> (a wheel
 			// notch, positive up) | set=<option>=<value> | var=<name>=<value> |
+			// get=<name> (prints the global var to stderr, "BK_AUTO_UI: get
+			// <name>=<value>", empty where it is not set) |
 			// probe=t<x1>x<y1>x<x2>x<y2> (or f for fence; build-preview query) |
 			// units=<x>x<y>x<r> (counts each player's units within radius r of
 			// (x,y), in the AI's own coordinates - a harness's way to see a
@@ -1857,6 +1859,8 @@ int RunGame( const BkGameLaunchInfo &launch )
 						// prints what is selected (CWorldClient::Update lists them).
 						GetSingleton<IConsoleBuffer>()->WriteASCII( CONSOLE_STREAM_WORLD, szAction.c_str() + 6 );
 					}
+					else if ( szAction.compare( 0, 4, "get=" ) == 0 )
+						fprintf( stderr, "BK_AUTO_UI: get %s=%s\n", szAction.c_str() + 4, GetGlobalVar( szAction.c_str() + 4, "" ) );
 					else if ( szAction.compare( 0, 4, "var=" ) == 0 )
 					{
 						const std::string szPair = szAction.substr( 4 );

@@ -24,6 +24,21 @@
 //! The Game runs from zig-out/local-test/camera-turn/bridge with every user
 //! path redirected; frames, logs and scores.txt stay there. BK_VIEWS_GAME names
 //! the installed Game; `zig build camera-turn-bridge-game-reads-it` sets it.
+//!
+//! The file's other test, `zig build camera-turn-bridge-deck-game-reads-it`
+//! (the maintainer's screenshots of 2026-12-05, the first USSR mission): the
+//! real mission's bridge, a begin, a line and an end span of the winter
+//! asphalt bridge, at the four camera steps and back at step 0. With the
+//! ground switched off no pixel of nine lines along the deck may be empty
+//! (the turned spans left the river showing between the slabs, and at step 3
+//! the begin span kept its own pictures, lying across), and no shadow may
+//! leave less than a half-dark one does (the girders' shadows were black once
+//! the bridge had turned, and stayed black back at step 0). The game is then
+//! saved back at step 0, loaded in a second run and turned once: the bridge
+//! must still stand on its lines (a span read from a save of the unturned
+//! view knew neither its place nor which span it was, and the bridge left its
+//! river at the first turn). Frames and scores.txt in
+//! zig-out/local-test/camera-turn/bridge-deck.
 const std = @import("std");
 const turn = @import("camera_turn_game_reads_it.zig");
 const control = @import("camera_turn_control_game_reads_it.zig");
@@ -169,6 +184,148 @@ test "a repair truck repairs a damaged bridge clicked at every camera step" {
     if (failed) {
         std.debug.print("{s}a bridge was not repaired at a camera step; the frames and logs are in {s}\n", .{ report.items, root });
         return error.BridgeNotRepaired;
+    }
+}
+
+/// The bridge of the first USSR mission (Data/Maps/USSR/Finland/intro_ussr.bzm,
+/// the maintainer's screenshots of 2026-12-05: "The bridge is not correct"):
+/// the winter asphalt bridge along x, a begin, a line and an end span laid
+/// edge to edge (their AI points).
+const deck_map = "ussr\\finland\\intro_ussr.bzm";
+const deck_spans = [3][2]f64{ .{ 2655.9, 3232 }, .{ 2735, 3232 }, .{ 2815, 3232 } };
+const deck_scratch = "zig-out/local-test/camera-turn/bridge-deck";
+/// The Game's show messages (GameTT/iMission.h); each toggles a pass.
+const show_units = "0x00200003";
+const show_terrain = "0x00200004";
+const show_shadows = "0x00200005";
+const show_ui = "0x0020000b";
+/// Where shadows are measured: 560 x 420 pixels about the view's middle.
+const deck_box = [4]i32{ 232, 174, 792, 594 };
+/// A shadow leaves half of what it lies on, two over each other a quarter; a
+/// pixel left with less than this share of a ground that is not dark itself
+/// is black. Before the fix 529, 729 and 1566 such pixels at steps 1 to 3 and
+/// 298 back at step 0 (the girders' shadows at full opacity); 0, 0, 3 and 1
+/// after it.
+const black_share = 0.15;
+const lit_floor = 48.0;
+const max_black = 30;
+/// Shadows are on in the shot that is measured: 2227 to 5761 shaded pixels.
+const min_shaded = 500;
+/// The deck's lines: along the bridge from this far (AI units) inside the
+/// begin span to as far inside the end span (further in, the spans' pictures
+/// fade into the banks), at these offsets across it (the slab reaches 128 to
+/// each side). With the ground off every pixel of them is the deck's or of a
+/// thing in front of it; a pixel as dark as the empty view counts as not
+/// drawn, which one of a bare tree's twigs before the deck is too. Before the
+/// fix 45 at step 1 (the river between the slabs) and 231 at step 3 (the
+/// begin span's own pictures lying across); 1, 0, 1, 0 and 1 after it. After
+/// the save was loaded and the view turned once: 1603 of 1805 before the fix,
+/// 0 after it.
+const deck_inside = 120.0;
+const deck_across = [_]f64{ -60, -45, -30, -15, 0, 15, 30, 45, 60 };
+const max_undrawn = 4;
+/// MAIN_COMMAND_SAVE and MAIN_COMMAND_LOAD (Main/iMainClassIDs.h).
+const save_command = "268501012";
+const load_command = "268501013";
+
+/// The pixels of the deck's lines in a shot taken with the ground off at
+/// camera step `step`, the view's middle on the AI point `look_ai`, and how
+/// many of them are not drawn. One AI unit at a time (half a pixel), each
+/// pixel once.
+fn deckLines(frame: []const u8, look_ai: [2]f64, step: usize) [2]usize {
+    var on_lines: usize = 0;
+    var undrawn: usize = 0;
+    for (deck_across) |across| {
+        var last = [2]i32{ -1, -1 };
+        var along = deck_spans[0][0] - deck_inside;
+        while (along <= deck_spans[2][0] + deck_inside) : (along += 1) {
+            const at = control.screenAt(.{ along - look_ai[0], deck_spans[1][1] + across - look_ai[1] }, step);
+            if (at[0] == last[0] and at[1] == last[1]) continue;
+            last = at;
+            on_lines += 1;
+            const p = turn.pixel(frame, at[0], at[1]);
+            if (@max(p[0], p[1], p[2]) <= 24) undrawn += 1;
+        }
+    }
+    return .{ on_lines, undrawn };
+}
+
+test "the first mission's bridge is whole at every camera step, its shadows half dark" {
+    const io = testing.io;
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+
+    const game = (try game_views.envValue(allocator, "BK_VIEWS_GAME")) orelse {
+        std.debug.print("BK_VIEWS_GAME is not set: run zig build camera-turn-bridge-deck-game-reads-it\n", .{});
+        return error.MissingGame;
+    };
+    const cwd = std.Io.Dir.cwd();
+    const root = try std.fs.path.join(allocator, &.{ try std.process.currentPathAlloc(io, allocator), deck_scratch });
+    cwd.deleteTree(io, deck_scratch) catch {};
+    try cwd.createDirPath(io, try std.fs.path.join(allocator, &.{ root, "mods" }));
+
+    // The view's middle on the line span's point, in whole world units as
+    // `camera=` takes them, and the AI point that is.
+    const look = [2]f64{ @round(deck_spans[1][0] / ai_per_world), @round(deck_spans[1][1] / ai_per_world) };
+    const look_ai = [2]f64{ look[0] * ai_per_world, look[1] * ai_per_world };
+    // Steps 0 to 3 and, after a fourth turn, step 0 again: a shadow kept the
+    // opacity a turn gave it. At each: the scene without units (g20<k>), then
+    // without shadows too (g30<k>), then without the ground too (g40<k>).
+    var s: std.ArrayList(u8) = .empty;
+    try s.appendSlice(allocator, "g800:hover=1000x400,g10:set=GamePlay.Remastered=ON,g10:msg=" ++ show_ui);
+    for (0..5) |k| {
+        if (k != 0) try s.appendSlice(allocator, ",g10:key=COMMA");
+        try s.print(allocator, ",g10:camera={d:.0}x{d:.0},g10:msg=" ++ show_units ++ ",g20{d}:shot,g10:msg=" ++ show_shadows ++ ",g30{d}:shot,g10:msg=" ++ show_terrain ++ ",g40{d}:shot", .{ look[0], look[1], k, k, k });
+        try s.appendSlice(allocator, ",g10:msg=" ++ show_terrain ++ ",g10:msg=" ++ show_shadows ++ ",g10:msg=" ++ show_units);
+    }
+    // Saved back at step 0, where a span's save holds nothing of the turn.
+    try s.appendSlice(allocator, ",g10:cmdc=" ++ save_command ++ "=deck.sav;0,t1500:exit");
+    const run = try control.runScheduleWith(io, allocator, game, root, "", "deck", deck_map, s.items, "", .{ .mod = false });
+    // Loaded (the Game stands paused then, the word over the bridge: SPACE lets
+    // it run) and turned once: the bridge alone at step 0 (t500) and step 1 (t501).
+    const load_schedule = try std.fmt.allocPrint(allocator, "g500:set=GamePlay.Remastered=ON,60:cmdc=" ++ load_command ++ "=deck.sav,t3000:key=SPACE,t300:camera={d:.0}x{d:.0},t10:msg=" ++ show_ui ++ ",t10:msg=" ++ show_units ++ ",t10:msg=" ++ show_shadows ++ ",t10:msg=" ++ show_terrain ++
+        ",t500:shot,t10:key=COMMA,t300:camera={d:.0}x{d:.0},t501:shot,t10:exit", .{ look[0], look[1], look[0], look[1] });
+    const loaded = try control.runScheduleWith(io, allocator, game, root, "", "load", "", load_schedule, "", .{ .mod = false, .user = "deck" });
+
+    var failed = false;
+    var report: std.ArrayList(u8) = .empty;
+    try report.appendSlice(allocator, "step: shaded pixels, black ones among them; pixels of the deck's lines, not drawn among them\n");
+    for (0..5) |k| {
+        const step = k % 4;
+        const shaded = try control.readShot(io, allocator, run.user, try std.fmt.allocPrint(allocator, "g20{d}", .{k}), root, try std.fmt.allocPrint(allocator, "deck-{d}-shadows", .{k}));
+        const lit = try control.readShot(io, allocator, run.user, try std.fmt.allocPrint(allocator, "g30{d}", .{k}), root, try std.fmt.allocPrint(allocator, "deck-{d}-lit", .{k}));
+        const alone = try control.readShot(io, allocator, run.user, try std.fmt.allocPrint(allocator, "g40{d}", .{k}), root, try std.fmt.allocPrint(allocator, "deck-{d}-alone", .{k}));
+        var in_shade: usize = 0;
+        var black: usize = 0;
+        var y = deck_box[1];
+        while (y < deck_box[3]) : (y += 1) {
+            var x = deck_box[0];
+            while (x < deck_box[2]) : (x += 1) {
+                const a = turn.pixel(shaded, x, y);
+                const b = turn.pixel(lit, x, y);
+                const under = (b[0] + b[1] + b[2]) / 3;
+                const left = (a[0] + a[1] + a[2]) / 3;
+                if (under < lit_floor) continue;
+                if (left < 0.8 * under) in_shade += 1;
+                if (left < black_share * under) black += 1;
+            }
+        }
+        const lines = deckLines(alone, look_ai, step);
+        try report.print(allocator, "{d}{s}: {d}, {d}; {d}, {d}\n", .{ step, if (k == 4) " again" else "", in_shade, black, lines[0], lines[1] });
+        if (in_shade < min_shaded or black > max_black or lines[1] > max_undrawn) failed = true;
+    }
+    for (0..2) |k| {
+        const alone = try control.readShot(io, allocator, loaded.user, try std.fmt.allocPrint(allocator, "t50{d}", .{k}), root, try std.fmt.allocPrint(allocator, "loaded-{d}-alone", .{k}));
+        const lines = deckLines(alone, look_ai, k);
+        try report.print(allocator, "{d} after the save was loaded: {d}, {d}\n", .{ k, lines[0], lines[1] });
+        if (lines[1] > max_undrawn) failed = true;
+    }
+    try cwd.writeFile(io, .{ .sub_path = try std.fs.path.join(allocator, &.{ root, "scores.txt" }), .data = report.items });
+    std.debug.print("{s}", .{report.items});
+    if (failed) {
+        std.debug.print("the bridge shows the ground between its slabs or a black shadow; the frames and the log are in {s}\n", .{root});
+        return error.BridgeDeck;
     }
 }
 

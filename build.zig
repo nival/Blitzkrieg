@@ -3347,6 +3347,7 @@ pub fn build(b: *std.Build) void {
         .{ "camera-turn-hand-game-reads-it", "a hand model is what the Game draws at every step", "Render the turns of the hand models E_House01_1 and E_House01_3 at own facings 0 and 2, turn 0 included, with bk-views side into a scratch mod, press the camera turn key on the real Game over road3d with shadows on and off, and measure each step against that turn's pack, step 0 against the hand model and not its 2003 picture; the shots stay in zig-out/local-test/camera-turn/hand" },
         .{ "camera-turn-kit-game-reads-it", "kit views are what the Game draws at every step", "Lay the kit views of E_House01_1 (which also has a hand model), A_H07_1 at own facing 1 and the damaged warehouse E_WB_01 over their turns with bk-views side and kit into a scratch mod, press the camera turn key on the real Game over road3d, and measure each step against that turn's fixture picture at its zero cross, which the turn bk-views side drew must fail; the shots stay in zig-out/local-test/camera-turn/kit" },
         .{ "camera-turn-land-game-reads-it", "a standing cliff's land is the ground the Game has drawn", "Lay the kit views of the cliff Coast 28 (tools/zig/fixtures/bk-views/kit-objects) with bk-views kit into a scratch mod, stand it alone on road3d in the real Game with Remastered on, and measure at all four camera steps that every pixel of the land raised behind its crest (the views' twin) is the pixel of the ground alone, to the bit, that the cliff's own pixels are its picture's, and that with the terrain off the cliff shows its whole fixture picture at its zero cross; the shots stay in zig-out/local-test/camera-turn/land" },
+        .{ "camera-turn-newgame-game-reads-it", "New game keeps a mod of views alone", "Start the real Game at its main menu with a scratch mod whose mod.xml says Overlay (views alone, as the Remastered views say) and choose New game: the Game does not ask to switch to the stock game and the mod stays through the campaign list; with a mod that does not say so it asks, and the mod goes on OK, as in 2003" },
         .{ "camera-turn-kit-sun-game-reads-it", "one sun for the mission", "Lay the kit views of E_House01_1 over its turns with bk-views side and kit into a scratch mod, start the real Game with Remastered on and the sun forced to each of its four turns (BK_SUN_TURN) on a map with the house at own facing 2, and measure at all four camera steps that the house is the fixture picture of its turn under light step + sun and that its shadow is that view's fixture shadow, joined to it and cast the way the turned sun casts; the shots stay in zig-out/local-test/camera-turn/kit-sun" },
         .{ "camera-turn-sun-state-game-reads-it", "the sun's turn is the mission's", "With the kit views of E_House01_1 in a scratch mod and Remastered on, measure in the real Game that a T-34's shadow falls the same way as the house's under sun turn 1 at the camera steps, that a mission saved under sun turn 2 loads under it in a Game started with another turn forced and the house keeps that light, that taking the option off draws the step's light again, and that without Remastered a forced sun turn changes nothing; the shots stay in zig-out/local-test/camera-turn/sun-state" },
         .{ "camera-turn-sun-terrain-game-reads-it", "the ground's shade turns with the sun", "Raise a hill on road3d with the shades the Map Editor bakes for the 2003 sun, start the real Game with Remastered on and the sun forced to each of its four turns (BK_SUN_TURN), and measure in shots of the ground alone that the hill's brightest slope is the one facing that sun and the darkest the one across, and that without Remastered a forced turn changes nothing; the shots stay in zig-out/local-test/camera-turn/sun-terrain" },
@@ -3704,6 +3705,17 @@ pub fn build(b: *std.Build) void {
     const bridge_game_step = b.step("camera-turn-bridge-game-reads-it", "Order an engineering truck onto a damaged bridge clicked where each camera step draws it on the real Game with Remastered on, and on it with Remastered off, and hold the bridge's HP to rise back to whole");
     bridge_game_step.dependOn(&bridge_game_tests.step);
     if (test_mode == .run) bridge_game_step.dependOn(&bridge_game_run.step);
+    // The same file's other test (the maintainer's screenshots of
+    // 2026-12-05): the first USSR mission's bridge at every camera step.
+    const bridge_deck_tests = b.addTest(.{ .root_module = bridge_game_module, .filters = &.{"the first mission's bridge is whole at every camera step"} });
+    const bridge_deck_run = b.addRunArtifact(bridge_deck_tests);
+    bridge_deck_run.setCwd(b.path("."));
+    bridge_deck_run.setEnvironmentVariable("BK_VIEWS_GAME", rootPath(b, b.fmt("{s}/{s}", .{ stage_root, stage_game_name })));
+    bridge_deck_run.has_side_effects = true;
+    bridge_deck_run.step.dependOn(install_game_step);
+    const bridge_deck_step = b.step("camera-turn-bridge-deck-game-reads-it", "Start the first USSR mission on the real Game with Remastered on and measure its bridge at the four camera steps and back at step 0: no ground between the deck's slabs along nine lines of it, and no shadow darker than a half-dark one; then save, load the save in a second run, turn once and hold the deck to be whole there too");
+    bridge_deck_step.dependOn(&bridge_deck_tests.step);
+    if (test_mode == .run) bridge_deck_step.dependOn(&bridge_deck_run.step);
 
     // A building the player's own tank shells over bushes shows its ruin, and
     // one shelled from beyond sight does not (review 2026-12-04,
@@ -3801,7 +3813,7 @@ pub fn build(b: *std.Build) void {
     // install-all makes it too; every run is cached, so a pull that changed
     // none of their inputs draws nothing again.
     const turn_mod_files = b.addWriteFiles();
-    const turn_mod_xml = turn_mod_files.add("mod.xml", "<?xml version=\"1.0\"?>\r\n<base>\r\n\t<MODName>Remastered views</MODName>\r\n\t<MODVersion>1.0</MODVersion>\r\n</base>\r\n");
+    const turn_mod_xml = turn_mod_files.add("mod.xml", "<?xml version=\"1.0\"?>\r\n<base>\r\n\t<MODName>Remastered views</MODName>\r\n\t<MODVersion>1.0</MODVersion>\r\n\t<Overlay>1</Overlay>\r\n</base>\r\n");
     const turn_mod_step = b.step("camera-turn-mod", "Make the turned buildings and props of every full3d-<region> step and the relit flora and props, and install them as the mod zig-out/remastered/mods/remastered_views, to try the Remastered camera turn by hand");
     turn_mod_step.dependOn(&b.addInstallFile(turn_mod_xml, "remastered/mods/remastered_views/data/mod.xml").step);
     turn_mod_step.dependOn(full3d_mod_step);

@@ -105,7 +105,9 @@ bool CUINewGameState::ProcessMessage( const SGameMessage &msg )
 			GetMainInterface()->SetActiveState( CInterfaceMainMenu::E_MAIN_MENU );
 			return true;
 		case IMC_OK:
-			if ( GetGlobalVar( "MOD.Active", 0 ) != 1 )
+			// The stock campaigns are played without a mod, so a mod is switched
+			// off first. A mod of views alone is the stock game and stays.
+			if ( GetGlobalVar( "MOD.Active", 0 ) != 1 || GetGlobalVar( "MOD.Overlay", 0 ) == 1 )
 			{
 				GetMainInterface()->SetActiveState( CInterfaceMainMenu::E_SELECT_CAMPAIGN );
 			}

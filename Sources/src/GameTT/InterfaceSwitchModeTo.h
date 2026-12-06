@@ -18,6 +18,7 @@ public:
 private:
 	NInput::CCommandRegistrator commandMsgs;
 	bool bModExists;											// mode exists and switch is possible
+	bool bKeepMod;												// the default game is asked for and the active mod is views alone: it stays
 	std::string szDirName;						// desired mod name
 
 	int nCommandOnOk;

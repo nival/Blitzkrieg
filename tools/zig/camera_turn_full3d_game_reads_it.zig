@@ -679,6 +679,82 @@ test "a standing cliff's land is the ground the Game has drawn: at every step it
     }
 }
 
+/// Frames between two actions of the menu test: a state change or a popup
+/// is there the frame after its message, and a debug Game's first menu
+/// frames are slow.
+const menu_wait: u32 = 120;
+/// The list of campaigns' message for the USSR campaign (IMC_RUSSIAN_CAMPAIGN,
+/// Sources/src/GameTT/UIState.h).
+const russian_campaign = "10003";
+
+test "New game keeps a mod of views alone: no question and the mod stays; an ordinary mod is asked to go and goes" {
+    const io = testing.io;
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+
+    const game = (try game_views.envValue(allocator, "BK_VIEWS_GAME")) orelse {
+        std.debug.print("BK_VIEWS_GAME is not set: run zig build camera-turn-newgame-game-reads-it\n", .{});
+        return error.MissingGame;
+    };
+    const cwd = std.Io.Dir.cwd();
+    const root_rel = "zig-out/local-test/camera-turn/newgame";
+    const root = try std.fs.path.join(allocator, &.{ try std.process.currentPathAlloc(io, allocator), root_rel });
+    cwd.deleteTree(io, root_rel) catch {};
+    // A fresh profile opens on the profile dialog; its OK leaves the main
+    // menu, whose OK is "New game", whose OK is "Campaigns".
+    const to_campaigns = std.fmt.comptimePrint("{d}:ok,{d}:ok,{d}:ok", .{ 2 * menu_wait, 3 * menu_wait, 4 * menu_wait });
+    // Two mods of a mod.xml alone, and what follows "Campaigns" under each.
+    // `after` is what the schedule's get actions print, in order; "*" stands
+    // for a value that is set, whatever it is.
+    const Mod = struct { folder: []const u8, overlay: []const u8, then: []const u8, after: []const []const u8 };
+    const mods = [_]Mod{
+        // Views alone, as the Remastered views' mod.xml says (build.zig,
+        // camera-turn-mod): the list of campaigns is there at once, takes the
+        // USSR campaign's message and starts it, with the mod still mounted.
+        .{
+            .folder = "views",
+            .overlay = "\t<Overlay>1</Overlay>\r\n",
+            .then = std.fmt.comptimePrint("{d}:get=MOD.Active,{d}:msg=" ++ russian_campaign ++ ",{d}:get=Campaign.Current.Name,{d}:get=MOD.Active,{d}:exit", .{ 5 * menu_wait, 5 * menu_wait + 10, 6 * menu_wait, 6 * menu_wait + 1, 6 * menu_wait + 30 }),
+            .after = &.{ "MOD.Active=1", "Campaign.Current.Name=*", "MOD.Active=1" },
+        },
+        // A mod that says nothing, as every mod of 2003: the Game asks whether
+        // to change the mod, which no campaign message answers; OK does, and
+        // the mod is gone.
+        .{
+            .folder = "plain",
+            .overlay = "",
+            .then = std.fmt.comptimePrint("{d}:get=MOD.Active,{d}:msg=" ++ russian_campaign ++ ",{d}:get=Campaign.Current.Name,{d}:ok,{d}:get=MOD.Active,{d}:exit", .{ 5 * menu_wait, 5 * menu_wait + 10, 6 * menu_wait, 6 * menu_wait + 10, 7 * menu_wait, 7 * menu_wait + 30 }),
+            .after = &.{ "MOD.Active=1", "Campaign.Current.Name=", "MOD.Active=" },
+        },
+    };
+    var failed = false;
+    for (mods) |mod| {
+        const data = try std.fs.path.join(allocator, &.{ root, "mods", mod.folder, "data" });
+        try cwd.createDirPath(io, data);
+        try cwd.writeFile(io, .{
+            .sub_path = try std.fs.path.join(allocator, &.{ data, "mod.xml" }),
+            .data = try std.fmt.allocPrint(allocator, "<?xml version=\"1.0\"?>\r\n<base>\r\n\t<MODName>New game {s}</MODName>\r\n\t<MODVersion>1.0</MODVersion>\r\n{s}</base>\r\n", .{ mod.folder, mod.overlay }),
+        });
+        const schedule = try std.fmt.allocPrint(allocator, "{s},{s}", .{ to_campaigns, mod.then });
+        const run = try control.runScheduleWith(io, allocator, game, root, mod.folder, mod.folder, "", schedule, "", .{});
+        const got = try control.lines(allocator, run.log, "BK_AUTO_UI: get ");
+        std.debug.print("New game with the mod \"{s}\":", .{mod.folder});
+        for (got) |line| std.debug.print(" [{s}]", .{line});
+        std.debug.print("\n", .{});
+        if (got.len != mod.after.len) {
+            failed = true;
+            continue;
+        }
+        for (got, mod.after) |line, want| {
+            if (std.mem.endsWith(u8, want, "=*")) {
+                if (!std.mem.startsWith(u8, line, want[0 .. want.len - 1]) or line.len < want.len) failed = true;
+            } else if (!std.mem.eql(u8, line, want)) failed = true;
+        }
+    }
+    if (failed) return error.NewGameAndTheMod;
+}
+
 /// The house the sun tests stand, by its kit views: E_House01_1, which has
 /// every turn under every light and a shadow of its own for each.
 const sun_house = Object{ .name = "E_House01_1", .folder = "Data/Buildings/europe/summer/e_house01_1", .mod_dir = "buildings/europe/summer" };
