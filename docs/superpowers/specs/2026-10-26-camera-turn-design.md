@@ -2825,3 +2825,69 @@ and `wravines_2026-12-05.pdf`).
   the winter top as the model's own snow (`D:/bk-v2/wravines/export_twin`) in the Game; damaged or burning ground on
   a bank; the Map Editor's view of a standing ravine; every other map than the three toured; a turned sun; macOS and
   Linux (the workflow does not lay the views mod, so CI shows nothing of this).
+
+## Eight more ravines stand (2026-12-06)
+
+"Twelve ravines stand" above left ten kinds with a face flat, because their draws were no banks. The maintainer on
+2026-12-06: "new models". All ten were drawn again by a written seed rule (outside the repo: `D:/bk-v2/ravines` and
+`D:/bk-v2/wravines`, README part "The round of 2026-12-06"; sheets from mocks
+`D:/bk-v2/reviews/ravines_new_2026-12-06.pdf`), and each was laid into the Game before any went into the fixtures.
+Review sheets from the Game: `D:/bk-v2/reviews/ravines_new_game_2026-12-06.pdf`.
+
+- **Which stand now.** Summer `Ravine` 06, 14, 16, 19, 29, 30, 33 (406 laid on the shipped maps) and winter
+  `Ravine/Big` 03 (26 laid, two of them in the first USSR mission). With the twelve, standing kinds cover 863 of the
+  3448 summer ravines and 103 of the 253 winter ones (`ravine_places.py`, `zig-out/local-test/ravines-1206b/`).
+- **Which of the ten stay flat, and why.** Summer 02 (22 laid): in the Game its model is a V of grains in one even
+  yellow at every step; the picture's pale and dark arm, which make it a bank, are not in it. Summer 32 (79 laid): its
+  model is a low mound, and with the rule's twin a thin dark edge is left of it in the Game (291, 697, 176, 172
+  pixels of its own at the four steps); with the other twin (the model's own top kept: 816, 1198, 744, 745) it is a
+  small olive patch. The picture's face under a grass top is in neither. Both were looked at alone in the Game and on
+  Kursk and then taken out again; the models stay in `D:/bk-v2/ravines/export_new` and `export_new_twin`. The low
+  winter ledges, the Little kinds and the 22 summer kinds without a face are as before.
+- **Fixtures.** As the twelve: `.../Summer/Ravine/<NN>` and `.../Winter/Ravine/Big/03`, 36 pictures and a views.json
+  each and their lines in index.json (53 lines now), by `cliff_fixtures.py` from the two `export_new` folders. The
+  twin by the round's rule (`bare`, the share of the picture's body that is not grass, under 0.9): the land behind
+  the crest for 06, 14, 16, 19; the model's level top too for 29, 30, 33 and Big 03.
+- **The Game reads them.** `zig build kit-objects` (225 s, 53 kit objects): every pack is laid and checked against
+  its kit view through the engine's reader.
+- **Each alone in the Game** (`BK_LAND_OBJECT`, as the twelve; `each.sh`): on road3d at camera steps 0 to 3 the
+  picture with the terrain off is the fixture's at its zero cross (IoU 1.000, colour 0.00; at step 3 one pixel
+  down), every land pixel is the ground's pixel to the bit, none shows as with the terrain off, the kind's own pixels
+  are the same with the terrain on and off, none is off the screen. All eight end with exit 1 by the floor of 5000
+  land pixels alone, which is Coast 28's: none of them reaches it at all four steps. Land pixels at steps 0 to 3, the
+  kind's own in brackets: 06 477, 400, 545, 617 (1077, 1239, 988, 956); 14 1514, 3627, 6752, 4342 (5577, 3261, 315,
+  2266); 16 513, 759, 577, 343 (976, 682, 827, 1159); 19 1934, 2783, 2404, 1107 (769, 387, 181, 781); 29 2696, 3667,
+  6230, 4916 (3434, 2611, 597, 1843); 30 4369, 7753, 12787, 9887 (6761, 4443, 565, 1346); 33 2166, 3669, 4252, 2115
+  (830, 25, 94, 867); Big 03 3635, 5770, 7927, 7218 (7180, 4888, 1434, 3109). Scores and frames:
+  `zig-out/local-test/ravines-1206b/alone/`.
+- **On the maps** (the port's Game, Windows x64 debug, the staged views mod, the 2003 sun; `run-tours.ps1`,
+  `measure.py`): Kursk at nine places, one a kind of the ten (02 and 32 flat there), the first USSR mission and
+  tutorial 3 at two places of Big 03 each, four camera steps a place. A ravine is found by its own pixels in the shot
+  without shadows, units and rivers; a view with fewer than 400 pixels of its own is not looked for (14 at step 2, 19
+  at steps 1 and 2, 33 at steps 1 and 2). Kursk: 06 and 16 at steps 0, 1, 2; 14 at 0 and 1; 19 at 0 and 3; 29 at 3;
+  30 at 2 (their pixels as the picture 0.907 to 1.000); 33 is not found, nor 29 and 30 at the steps that show their
+  faces: bushes and trees stand before them at their places (seen in the shots, not separated by code). First USSR
+  mission: Big 03 at steps 0, 1, 3 (0.967 to 0.996). Tutorial 3: Big 03 at steps 0 to 3 (0.922 to 1.000). Of the
+  found ravines' land, the first round's kinds among them, 119732 of 146756 pixels on Kursk and 119060 of 160027 on
+  the two winter maps are the pixel of the ground alone, 109 and 99 the picture's painted land; the rest lies under
+  what stands on or before a bank (a bridge, trees), as in the first round, and is not separated by code.
+- **The tour jumps before it turns.** A turn switches the objects about the screen at once and the others a few
+  milliseconds a frame from a queue (`CWorldClient::TurnObjects`, `Update`), with no preference for what comes onto
+  the screen. On Kursk a turn queues 3094 to 3862 objects, and with `BK_TURN_TRACE=1` the queue was empty once in six
+  turns within the tour's 1500 ticks. A tour that turned and then jumped showed a ravine of the new place from the old
+  side (Ravine12 at camera 1288x6989, step 0, with its step 3 view; `stale/`). The tour's steps are `camera=` first,
+  then the turn. The Game itself still does this when a player turns and then scrolls far at once: seen, not changed
+  here.
+- **Seen in the frames** (not measured): 30 and 14 are faces close to their pictures, 14 paler and more even than the
+  2003 face; 29 a lower, darker bank than its picture; 33 a small face of pale pillars, next to nothing from the side
+  and from behind; Big 03 a sandy rock with snow at step 0 and jagged plates when turned; 06 a string of grains as
+  its picture is; 16 a low heap in the picture's tone and 19 a dark stub of rock, the two weakest of the eight. On
+  Kursk at the place of 30, step 2, the bank seen from behind hides the lower crown of a tree at its foot along a
+  straight edge: the raised ground ends there.
+- **A trap found on the way.** One Kursk tour ended after 499 s with "load of value 48, which is not valid for type
+  'bool'" in `CStandartSmoothMechPath::IsFinished` (the debug Game; the log is `crash-kursk-nr-pathunit.log`). The
+  constructor leaves the field unset; its own fix is pull request 25, not part of this change.
+- **Not looked at:** the maintainer's judgement of the eight; further draws for 02 and 32; the eight on other maps
+  than the three toured; winter Big 03 with its own snow top (`D:/bk-v2/wravines/export_new_twin`) in the Game;
+  damaged or burning ground on a bank; the Map Editor's view; a turned sun; macOS and Linux (the workflow does not
+  lay the views mod, so CI shows nothing of this).
