@@ -1788,7 +1788,7 @@ test "an RGBA PNG with every row filter and two IDAT chunks reads to its pixels"
     try std.testing.expectError(error.NotRgba8, views.readRgbaPng(gpa, grey));
 }
 
-test "the tracked kit views hold four turns under four lights of every state of every building of their index, each picture and shadow the size views.json gives and a picture's zero cross near it" {
+test "the tracked kit views hold four turns under four lights of every state of every building of their index, a building's winter states all or none, each picture and shadow the size views.json gives and a picture's zero cross near it" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
@@ -1796,13 +1796,35 @@ test "the tracked kit views hold four turns under four lights of every state of 
     const index = try std.json.parseFromSliceLeaky([]const struct { page: u32, path: []const u8 }, arena, try read(arena, root ++ "/index.json"), .{});
     try std.testing.expect(index.len > 0);
     var pictures: usize = 0;
+    var winter_pictures: usize = 0;
     for (index) |entry| {
         // Every building of the index is one the game has.
         try std.Io.Dir.cwd().access(std.testing.io, try std.fmt.allocPrint(arena, "Data/Buildings/{s}/1.xml", .{entry.path}), .{});
         const json = try std.json.parseFromSliceLeaky(std.json.Value, arena, try read(arena, try std.fmt.allocPrint(arena, "{s}/{s}/views.json", .{ root, entry.path })), .{});
         try std.testing.expectEqualStrings(entry.path, json.object.get("path").?.string);
-        var states = json.object.get("states").?.object.iterator();
+        // The three damage states, and the winter of each the game has a picture of (`1w`, `2w`, `3w`:
+        // the model under the snow of its 2003 winter picture) for a building with winter views.
+        const held = json.object.get("states").?.object;
+        var winters: usize = 0;
+        var winters_of_data: usize = 0;
+        for ([_][]const u8{ "1", "2", "3" }) |number| {
+            errdefer std.debug.print("{s}: state {s}\n", .{ entry.path, number });
+            try std.testing.expect(held.get(number) != null);
+            const winter = try std.fmt.allocPrint(arena, "{s}w", .{number});
+            const in_data = if (std.Io.Dir.cwd().access(std.testing.io, try std.fmt.allocPrint(arena, "Data/Buildings/{s}/{s}.san", .{ entry.path, winter }), .{})) |_| true else |_| false;
+            winters_of_data += @intFromBool(in_data);
+            if (held.get(winter) != null) {
+                try std.testing.expect(in_data);
+                winters += 1;
+            }
+        }
+        errdefer std.debug.print("{s}: {d} winter states of {d}\n", .{ entry.path, winters, winters_of_data });
+        try std.testing.expect(winters == 0 or winters == winters_of_data);
+        try std.testing.expectEqual(3 + winters, held.count());
+        var states = held.iterator();
         while (states.next()) |state| {
+            try std.testing.expect(views.kitState(state.key_ptr.*));
+            const of_winter = std.mem.endsWith(u8, state.key_ptr.*, "w");
             try std.testing.expectEqual(@as(usize, 4), state.value_ptr.object.count());
             for (0..4) |turn| {
                 const of_turn = state.value_ptr.object.get(try std.fmt.allocPrint(arena, "{d}", .{turn})).?.object;
@@ -1826,13 +1848,16 @@ test "the tracked kit views hold four turns under four lights of every state of 
                         // outside it; a shadow lies off the building's foot, as far as bk-views kit takes it.
                         const outside: i32 = if (kind[0] == 'l') 64 else 4096;
                         for (view.zero, view.size) |z, extent| try std.testing.expect(z >= -outside and z < extent + outside);
-                        pictures += 1;
+                        if (of_winter) winter_pictures += 1 else pictures += 1;
                     }
                 }
             }
         }
     }
     try std.testing.expectEqual(index.len * 3 * 4 * 4 * 2, pictures);
+    // The winter views of the first buildings (the kinds of the first USSR mission, 2026-12-07).
+    try std.testing.expect(winter_pictures >= 3 * 4 * 4 * 2);
+    try std.testing.expect(views.kitState("2w") and !views.kitState("w") and !views.kitState("1s") and !views.kitState(""));
     // One picture read whole: one-bit alpha, as bk-views kit composes it. Under its own light it is lit
     // another way than under the 2003 light, on the same outline.
     const picture = try views.readRgbaPng(arena, try read(arena, root ++ "/europe/summer/e_house01_1/1_0_l0.png"));

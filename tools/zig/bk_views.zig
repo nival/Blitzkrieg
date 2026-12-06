@@ -4763,8 +4763,9 @@ fn kitInstall(ctx: *bk_tool.Context, work: []const u8, folder: []const u8) !void
 /// share one zero cross on one canvas (`readPacks`; the Resource Editor and
 /// `decompose` hold them to it), so every state is composed again on a canvas
 /// that holds them all (`kitCanvas`): a kit state from its view with the
-/// view's own shadow, any other (a winter state) from its own picture with the
-/// shadow the folder holds for it; each with the ground picture the folder
+/// view's own shadow, any other (a winter state the kit views do not hold)
+/// from its own picture with the shadow the folder holds for it; each with the
+/// ground picture the folder
 /// holds, and compose-pack cuts the shadow under the picture it is given.
 /// Returns the picture packs made from kit views.
 fn kitFolder(ctx: *bk_tool.Context, sprite_tool: []const u8, work: []const u8, folder: []const u8, shown: []const KitView) !usize {
@@ -4872,7 +4873,8 @@ fn kitFolder(ctx: *bk_tool.Context, sprite_tool: []const u8, work: []const u8, f
 /// The same for a turn's shadow alone (`<variant>_r<k>_s<l>`, shadow packs and
 /// no picture): each kit state's shadow pack composed from the view's shadow,
 /// cut under the view's picture, which the Game shows with it; every other
-/// shadow pack the folder holds (a winter state's, the mesh's) composed again
+/// shadow pack the folder holds (a winter state's the kit views do not hold,
+/// the mesh's) composed again
 /// on the shared canvas as it is. A folder without packs (`side` writes none
 /// for turn 0 of an object without a full 3D model) takes the kit states
 /// alone. Returns the shadow packs made from kit views.
@@ -4922,6 +4924,14 @@ fn kitShadowFolder(ctx: *bk_tool.Context, sprite_tool: []const u8, work: []const
     return shown.len;
 }
 
+/// Whether `state` names a state of the kit views: a damage state by its
+/// number, `w` after it for its winter (`1`, `2`, `3`, `1w`, `2w`, `3w`), as
+/// the folder's packs are named.
+pub fn kitState(state: []const u8) bool {
+    const digits = std.mem.indexOfNone(u8, state, "0123456789") orelse state.len;
+    return digits > 0 and (digits == state.len or std.mem.eql(u8, state[digits..], "w"));
+}
+
 /// The folder of a building's turn `turn` under light index `light` among what
 /// `kit` writes: the variant's own and `<variant>_r<j>` at light 0 (the 2003
 /// light, fixed to the camera), `<variant>_r<j>_l<l>` else.
@@ -4934,7 +4944,9 @@ fn kitPictureFolder(arena: std.mem.Allocator, name: []const u8, turn: usize, lig
 /// (tools/blender/README.md; the tracked copies are
 /// tools/zig/fixtures/bk-views/kit-views/<region>/<season>/<variant>) in place
 /// of the pictures `side` drew. <kit-dir> holds `views.json` and, per damage
-/// state, quarter turn j and light index l, the picture `<state>_<j>_l<l>.png`
+/// state (`1`, `2`, `3`, and `1w`, `2w`, `3w` where the building has winter
+/// views: its model with the snow of its 2003 winter picture, the shadows under
+/// the winter sun), quarter turn j and light index l, the picture `<state>_<j>_l<l>.png`
 /// and the shadow `<state>_<j>_s<l>.png` the model casts on the ground under
 /// that light, each with its size and its zero cross in views.json. Turn j is
 /// the building turned j times by `turnPoint`; light index l is the 2003 sun
@@ -4955,12 +4967,14 @@ fn kitPictureFolder(arena: std.mem.Allocator, name: []const u8, turn: usize, lig
 ///   (CameraTurn.h's ShadowModelPath); turn 0 at light 0 casts the shadow of
 ///   `<variant>` itself.
 /// Each is composed by `bk-sprite compose-pack` as `side` composes a turn
-/// (`kitFolder`, `kitShadowFolder`). The ground pictures and the winter
-/// pictures and shadows stay the pictures they were, as do 1.xml, icon and
-/// name: there are no kit views of a winter, so a winter map shows the turns
-/// `side` drew, lit for the 2003 light or, in `_r<j>_l<j>`, for light j, with
-/// the mesh's shadows. Laid over Data by a mod, the Game then shows the kit
-/// views at every camera step under every turn of the sun (CameraTurn.h's
+/// (`kitFolder`, `kitShadowFolder`). The ground pictures stay the pictures
+/// they were, as do 1.xml, icon and name. A winter state the kit views hold
+/// (`1w`, `2w`, `3w`) is laid as a summer state is, into the packs `<n>w` and
+/// `<n>ws` of the same folders; one they do not hold keeps the pictures and
+/// shadows it had, so a winter map shows such a building as the turns `side`
+/// drew, lit for the 2003 light or, in `_r<j>_l<j>`, for light j, with the
+/// mesh's shadows. Laid over Data by a mod, the Game then shows the kit views
+/// at every camera step under every turn of the sun (CameraTurn.h's
 /// LitModelPath).
 ///
 /// `--own-turns` in place of <turned-dir> is for an object `side` draws no
@@ -5044,7 +5058,7 @@ fn kitCommand(ctx: *bk_tool.Context, kit_arg: []const u8, dir_arg: []const u8, t
         var state_names = states.object.iterator();
         while (state_names.next()) |entry| {
             const state = entry.key_ptr.*;
-            if (state.len == 0 or std.mem.indexOfNone(u8, state, "0123456789") != null or entry.value_ptr.* != .object or entry.value_ptr.object.count() != 4)
+            if (!kitState(state) or entry.value_ptr.* != .object or entry.value_ptr.object.count() != 4)
                 return ctx.failKey("views.err.read", .{ views_path, "BadState" });
             const picture_path = try std.fs.path.join(arena, &.{ kit, try std.fmt.allocPrint(arena, "{s}_{d}_l{d}.png", .{ state, turn, light }) });
             const shadow_path = try std.fs.path.join(arena, &.{ kit, try std.fmt.allocPrint(arena, "{s}_{d}_s{d}.png", .{ state, turn, light }) });
