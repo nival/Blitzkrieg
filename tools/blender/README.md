@@ -98,12 +98,16 @@ held; a kit view wins over the mesh render and over a hand model.
 A winter view is the building's kit model as it is, with snow put on at render time (the maintainer's pipeline folder
 `winter_20261207`, its README has the steps): per kind of face (level tops, each side's slopes, the ground at the foot) the
 share of snow the page's own 2003 winter picture shows on it at turn 0, as soft patches on level faces (of the size the picture's
-patches measure) and streaks down a slope; the snow's tone fitted to the picture's snow, and the lights multiplied by the winter
+patches measure) and streaks down a slope; the snow's tone and grain are the map's snow ground's (since the second round of
+2026-12-07: level snow in the sun is 211, 218, 220 in a picture, which the Game shows as its ground; the grain is the Game's snow
+tiles without their grass; 0.7 of the tone is the snow's own under any light, as the Game lights its ground flat), and the lights multiplied by the winter
 picture's tone over the summer picture where no snow lies (the 2003 winter pictures are paler and bluer all over, the ruins most;
 at most twice the summer's light). Where the winter picture is another painting than the summer one (the railway hut, the
 pillbox) only the snow and the mean tone can be read off it: the walls stay the summer model's. A side the 2003 picture does not show
 takes the mean of the sides it shows. No pixel of the picture is laid on the model, and the ground at the foot stays out as in
-summer: the snow around a building is the map's. A building without winter views keeps the winter pictures and shadows `side`
+summer: the snow around a building is the map's. Faces the sun does not reach are lit by the ground: three lamps without shadows
+shine up from opposite the sun's ground direction, 0.6 of the sun's strength over snow (winter buildings, winter ravines) and 0.2
+over grass (summer ravines, coast cliffs); the spec's "Winter kit views, second round" has the figures. A building without winter views keeps the winter pictures and shadows `side`
 made (composed again on the folder's canvas, which a kit view may widen): the 2003 winter picture on the block mesh, lit for the
 light in `_r<j>_l<j>` and for the 2003 light everywhere else, with the mesh's shadows. That look was the fault of 2026-12-07
 ("The bunker does not look natural", "The depot doesn't look right either", "The roof is wrong"), so it is what the remaining
