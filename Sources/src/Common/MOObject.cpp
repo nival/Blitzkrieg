@@ -123,6 +123,7 @@ bool CMOObject::Create( IRefCount *pAIObjLocal, const SGDBObjectDesc *pDescLocal
 	this->nSeason = nSeason;
 	nCameraTurn = NCameraTurn::Step();
 	nOwnFrame = pDesc->eGameType == SGVOGT_FENCE ? nFrameIndex : -1;
+	szShownOwn = pDesc->szPath;
 	ApplyCameraTurn();
 	return true;
 }
@@ -386,9 +387,24 @@ void CMOObject::ApplyCameraTurn()
 				const CVec3 vBodyShift = NCameraTurn::BodyShift( NCameraTurn::IsFlora( pDesc->szPath ) ? NCameraTurn::FloraBodyBehind( pDesc->szPath ) : 0, nCameraTurn );
 				ShiftPicture( vBodyShift );
 				ShiftShadow( vBodyShift );
-				if ( nLight != nShownLight || nShownTurn != 0 )
+				// A flora kind with a Remastered picture (`<folder>_rm`,
+				// NCameraTurn::RemasteredPath: the little winter fir with snow on
+				// its boughs) shows it at every step and under every light while
+				// the option is on, the 2003 picture again once it is off. It is
+				// the 2003 picture's canvas and outline, so the shadow, the round
+				// cast and the body's shift above stay as they are.
+				const bool bFlora = NCameraTurn::IsFlora( pDesc->szPath );
+				const std::string szOwn = bFlora ? NCameraTurn::RemasteredPath( pDesc->szPath, NTurnPreload::Exists ) : pDesc->szPath;
+				if ( nLight != nShownLight || nShownTurn != 0 || ( bFlora && szOwn != szShownOwn ) )
 				{
 					nShownTurn = 0;
+					szShownOwn = szOwn;
+					if ( szOwn != pDesc->szPath )
+					{
+						ShowPicture( szOwn );
+						pVisObj->Update( GetSingleton<IGameTimer>()->GetGameTime(), true );
+						break;
+					}
 					// A prop with a kit model (a market stall, bk-views kit) shows the
 					// model's turn 0 lit by a turned sun (`<folder>_r0_l<l>`), as at every
 					// other step, and not its 2003 picture relit (`1_l<l>`): the stall is
@@ -537,7 +553,7 @@ void CMOObject::PreloadCameraTurn( const int nStep )
 			NTurnPreload::Warm( szShadowFolder + "\\1s" );
 	}
 	else
-		PreloadPicture( pDesc->szPath, nSeason, nLight );
+		PreloadPicture( NCameraTurn::IsFlora( pDesc->szPath ) ? NCameraTurn::RemasteredPath( pDesc->szPath, NTurnPreload::Exists ) : pDesc->szPath, nSeason, nLight );
 }
 void CMOObject::SetCameraTurn( const int nTurn, IVisObjBuilder *pVOB )
 {

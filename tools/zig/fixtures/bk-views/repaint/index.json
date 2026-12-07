@@ -1,0 +1,54 @@
+[
+ {
+  "path": "Bridges/asphaltbridge/01",
+  "suffix": "_bare"
+ },
+ {
+  "path": "Bridges/asphaltbridge/02",
+  "suffix": "_bare"
+ },
+ {
+  "path": "Bridges/asphaltbridge_special/01",
+  "suffix": "_bare"
+ },
+ {
+  "path": "Bridges/asphaltbridge_special/02",
+  "suffix": "_bare"
+ },
+ {
+  "path": "Bridges/w_asphaltbridge/01",
+  "suffix": "_bare"
+ },
+ {
+  "path": "Bridges/w_asphaltbridge/02",
+  "suffix": "_bare"
+ },
+ {
+  "path": "Bridges/w_asphaltbridge_special/01",
+  "suffix": "_bare"
+ },
+ {
+  "path": "Bridges/w_asphaltbridge_special/02",
+  "suffix": "_bare"
+ },
+ {
+  "path": "Bridges/w_woodenlittle/01",
+  "suffix": "_bare"
+ },
+ {
+  "path": "Bridges/w_woodenlittle/02",
+  "suffix": "_bare"
+ },
+ {
+  "path": "Bridges/woodenlittle/01",
+  "suffix": "_bare"
+ },
+ {
+  "path": "Bridges/woodenlittle/02",
+  "suffix": "_bare"
+ },
+ {
+  "path": "Objects/Flora/USSR/Winter/FurLittle",
+  "suffix": "_rm"
+ }
+]

@@ -1929,3 +1929,150 @@ test "a winter kit view under the light that leaves it most in the shade keeps o
     // The ten buildings of the first winter views, three states, four turns.
     try std.testing.expect(measured >= 10 * 3 * 4);
 }
+
+test "repaint lays the snowed fir on its 2003 outline and cuts a bridge slab's bank, every other byte kept" {
+    var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const repaint = views.repaint;
+    const root = "tools/zig/fixtures/bk-views/repaint";
+    // The DXT5 halves: an atlas's alphas (clear and opaque) come back exactly, a block of one colour too.
+    var alphas: [16]u8 = @splat(255);
+    alphas[3] = 0;
+    alphas[9] = 0;
+    var pixels: [16][4]u8 = undefined;
+    for (&pixels, alphas, 0..) |*p, a, i| p.* = if (i < 8) .{ 248, 252, 248, a } else .{ 16, 32, 64, a };
+    var block: [16]u8 = undefined;
+    block[0..8].* = repaint.encodeAlpha(alphas);
+    block[8..16].* = repaint.encodeColour(pixels);
+    for (repaint.decodeBlock(&block), pixels) |got, want| {
+        try std.testing.expectEqual(want[3], got[3]);
+        if (want[3] == 0) continue;
+        for (0..3) |k| try std.testing.expect(@abs(@as(i32, got[k]) - want[k]) <= 8);
+    }
+    // The little winter fir: more snow, the outline and the pack's layout the 2003 ones.
+    {
+        const dir = "Data/Objects/Flora/USSR/Winter/FurLittle/1";
+        const h = try read(arena, dir ++ "_h.dds");
+        const l = try read(arena, dir ++ "_l.dds");
+        const c = try read(arena, dir ++ "_c.dds");
+        const picture = try views.readRgbaPng(arena, try read(arena, root ++ "/Objects/Flora/USSR/Winter/FurLittle/1.png"));
+        const laid = try repaint.lay(arena, h, l, c, picture, false);
+        try std.testing.expectEqual(h.len, laid.h.len);
+        try std.testing.expectEqualSlices(u8, h[0..128], laid.h[0..128]);
+        try std.testing.expectEqualSlices(u8, l[0..128], laid.l[0..128]);
+        try std.testing.expectEqualSlices(u8, c[0..128], laid.c[0..128]);
+        var opaque_pixels: usize = 0;
+        var snow_2003: usize = 0;
+        var snow_now: usize = 0;
+        for (0..picture.pixels.len) |i| {
+            const old = h[128 + 4 * i ..][0..4];
+            const new = laid.h[128 + 4 * i ..][0..4];
+            try std.testing.expectEqual(old[3], new[3]);
+            try std.testing.expectEqual(std.mem.readInt(u16, l[128 + 2 * i ..][0..2], .little) & 0x8000, std.mem.readInt(u16, laid.l[128 + 2 * i ..][0..2], .little) & 0x8000);
+            if (old[3] < 128) continue;
+            opaque_pixels += 1;
+            snow_2003 += @intFromBool(snowy(old.*));
+            snow_now += @intFromBool(snowy(new.*));
+        }
+        // 2003: under a third of the fir is snow; now over six tenths, as its neighbours show.
+        try std.testing.expect(snow_2003 * 3 < opaque_pixels);
+        try std.testing.expect(snow_now * 10 > opaque_pixels * 6);
+        try std.testing.expect(laid.changed > 800 and laid.changed < opaque_pixels);
+        // The compressed atlas shows the same fir: every alpha half the 2003 one, each colour within a DXT block's reach on average.
+        const w = std.mem.readInt(u32, h[16..20], .little);
+        var off: u64 = 0;
+        for (0..(laid.c.len - 128) / 16) |b| {
+            try std.testing.expectEqualSlices(u8, c[128 + 16 * b ..][0..8], laid.c[128 + 16 * b ..][0..8]);
+            const decoded = repaint.decodeBlock(laid.c[128 + 16 * b ..][0..16]);
+            for (decoded, 0..) |got, k| {
+                const i = ((b / (w / 4)) * 4 + k / 4) * w + (b % (w / 4)) * 4 + k % 4;
+                const want = laid.h[128 + 4 * i ..][0..4];
+                if (want[3] < 128) continue;
+                for (0..3) |j| off += @abs(@as(i32, got[j]) - want[2 - j]);
+            }
+        }
+        // No further off than the 2003 compressed atlas is from its own picture, by a quarter at most.
+        var off_2003: u64 = 0;
+        for (0..(c.len - 128) / 16) |b| {
+            for (repaint.decodeBlock(c[128 + 16 * b ..][0..16]), 0..) |got, k| {
+                const i = ((b / (w / 4)) * 4 + k / 4) * w + (b % (w / 4)) * 4 + k % 4;
+                const want = h[128 + 4 * i ..][0..4];
+                if (want[3] < 128) continue;
+                for (0..3) |j| off_2003 += @abs(@as(i32, got[j]) - want[2 - j]);
+            }
+        }
+        try std.testing.expect(off * 4 < off_2003 * 5);
+        // A picture with another outline is refused.
+        picture.pixels[0][3] ^= 255;
+        try std.testing.expectError(error.OutlineChanged, repaint.lay(arena, h, l, c, picture, false));
+    }
+    // The winter asphalt bridge along y, intact: the begin slab's bank goes, no colour changes.
+    {
+        const dir = "Data/Bridges/w_asphaltbridge/02/1";
+        const h = try read(arena, dir ++ "_h.dds");
+        const l = try read(arena, dir ++ "_l.dds");
+        const c = try read(arena, dir ++ "_c.dds");
+        const mask = try views.readRgbaPng(arena, try read(arena, root ++ "/Bridges/w_asphaltbridge/02/1_cut.png"));
+        const laid = try repaint.lay(arena, h, l, c, mask, true);
+        var cut: usize = 0;
+        for (mask.pixels, 0..) |m, i| {
+            const old = h[128 + 4 * i ..][0..4];
+            const new = laid.h[128 + 4 * i ..][0..4];
+            try std.testing.expectEqualSlices(u8, old[0..3], new[0..3]);
+            try std.testing.expectEqual(if (m[3] > 127) @as(u8, 0) else old[3], new[3]);
+            const word_old = std.mem.readInt(u16, l[128 + 2 * i ..][0..2], .little);
+            const word_new = std.mem.readInt(u16, laid.l[128 + 2 * i ..][0..2], .little);
+            try std.testing.expectEqual(if (m[3] > 127) word_old & 0x7fff else word_old, word_new);
+            cut += @intFromBool(old[3] != new[3]);
+        }
+        try std.testing.expectEqual(cut, laid.changed);
+        try std.testing.expect(cut > 1000);
+        // The compressed atlas: the colour halves untouched, the alphas the cut ones.
+        const w = std.mem.readInt(u32, h[16..20], .little);
+        var exact: usize = 0;
+        var kept: usize = 0;
+        for (0..(c.len - 128) / 16) |b| {
+            const old_block = c[128 + 16 * b ..][0..16];
+            const new_block = laid.c[128 + 16 * b ..][0..16];
+            try std.testing.expectEqualSlices(u8, old_block[8..16], new_block[8..16]);
+            if (b >= (w / 4) * (mask.height / 4)) continue;
+            const was = repaint.decodeBlock(old_block);
+            for (repaint.decodeBlock(new_block), 0..) |got, k| {
+                const i = ((b / (w / 4)) * 4 + k / 4) * w + (b % (w / 4)) * 4 + k % 4;
+                // A pixel that stays keeps its alpha to the bit where the block held a clear level,
+                // and within one step of the block's eight levels where the half is written anew.
+                if (mask.pixels[i][3] > 127) try std.testing.expectEqual(@as(u8, 0), got[3]) else try std.testing.expect(@abs(@as(i32, was[k][3]) - got[3]) <= 18);
+                exact += @intFromBool(mask.pixels[i][3] <= 127 and was[k][3] == got[3]);
+                kept += @intFromBool(mask.pixels[i][3] <= 127);
+            }
+        }
+        try std.testing.expect(exact * 1000 >= kept * 999);
+    }
+    // Every fixture names a pack of its folder, and a size its atlas has.
+    const Index = []const struct { path: []const u8, suffix: []const u8 };
+    const index = try std.json.parseFromSliceLeaky(Index, arena, try read(arena, root ++ "/index.json"), .{});
+    try std.testing.expect(index.len >= 13);
+    for (index) |entry| {
+        try std.testing.expect(std.mem.eql(u8, entry.suffix, "_rm") or std.mem.eql(u8, entry.suffix, "_bare"));
+        var found: usize = 0;
+        for ([_][]const u8{ "1", "2", "3" }) |pack| for ([_][]const u8{ "", "_cut" }) |kind| {
+            const bytes = read(arena, try std.fmt.allocPrint(arena, "{s}/{s}/{s}{s}.png", .{ root, entry.path, pack, kind })) catch continue;
+            const picture = try views.readRgbaPng(arena, bytes);
+            const h = try read(arena, try std.fmt.allocPrint(arena, "Data/{s}/{s}_h.dds", .{ entry.path, pack }));
+            const l = try read(arena, try std.fmt.allocPrint(arena, "Data/{s}/{s}_l.dds", .{ entry.path, pack }));
+            const c = try read(arena, try std.fmt.allocPrint(arena, "Data/{s}/{s}_c.dds", .{ entry.path, pack }));
+            const laid = try repaint.lay(arena, h, l, c, picture, kind.len != 0);
+            try std.testing.expect(laid.changed >= 40);
+            found += 1;
+        };
+        try std.testing.expect(found > 0);
+    }
+}
+
+/// A pale pixel nearly without colour (B, G, R, A as an atlas holds it): snow in a winter fir's picture.
+fn snowy(p: [4]u8) bool {
+    const mx: u32 = @max(p[0], @max(p[1], p[2]));
+    const mn: u32 = @min(p[0], @min(p[1], p[2]));
+    return mx > 105 and (mx - mn) * 100 < mx * 24 and @as(i32, p[2]) - p[0] <= 20;
+}

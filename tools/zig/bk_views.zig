@@ -50,6 +50,7 @@ const usage: bk_tool.Usage = .{
     \\       bk-views contact <buildings-dir> <generated-dir> <out-dir>
     \\       bk-views shape <out-dir> <variant-dir>...
     \\       bk-views relight <objects-dir> <out-dir> [--deps=<file>]
+    \\       bk-views repaint <variant-dir> <pictures-dir> <out-dir> [--deps=<file>]
     \\       bk-views ids <ids.json> <buildings-dir> <objects-dir>
     \\       bk-views models <models-dir> <ids.json> <variant-dir>...
     \\       bk-views review <out.pdf> <ids.json> <models-dir> <buildings-dir> <objects-dir>
@@ -128,7 +129,7 @@ var model_stem: ?[]const u8 = null;
 fn run(ctx: *bk_tool.Context) !void {
     if (ctx.args.len == 0) return error.Usage;
     const command = ctx.args[0];
-    if (std.mem.eql(u8, command, "side") or std.mem.eql(u8, command, "kit") or std.mem.eql(u8, command, "relight") or std.mem.eql(u8, command, "model3d")) {
+    if (std.mem.eql(u8, command, "side") or std.mem.eql(u8, command, "kit") or std.mem.eql(u8, command, "relight") or std.mem.eql(u8, command, "repaint") or std.mem.eql(u8, command, "model3d")) {
         var kept: std.ArrayList([]const u8) = .empty;
         for (ctx.args) |arg| {
             if (std.mem.startsWith(u8, arg, "--deps=") and arg.len > "--deps=".len) {
@@ -154,6 +155,11 @@ fn run(ctx: *bk_tool.Context) !void {
         if (ctx.args.len != 3) return error.Usage;
         for (ctx.args[1..]) |arg| if (std.mem.startsWith(u8, arg, "-")) return error.Usage;
         return relightCommand(ctx, ctx.args[1], ctx.args[2]);
+    }
+    if (std.mem.eql(u8, command, "repaint")) {
+        if (ctx.args.len != 4) return error.Usage;
+        for (ctx.args[1..]) |arg| if (std.mem.startsWith(u8, arg, "-")) return error.Usage;
+        return repaintCommand(ctx, ctx.args[1], ctx.args[2], ctx.args[3]);
     }
     if (std.mem.eql(u8, command, "inventory")) {
         if (ctx.args.len != 3) return error.Usage;
@@ -535,6 +541,51 @@ pub fn relightSprite(gpa: std.mem.Allocator, image: Image, normals: []const ?[3]
         p.* = relight(p.*, shading(shown, 0 -% k, wall), shading(v, 0, wall));
     };
     return out;
+}
+
+pub const repaint = @import("bk_views_repaint.zig");
+
+/// `repaint`: the 2003 packs of variant-dir that pictures-dir holds a picture
+/// for, into out-dir with that picture laid (bk_views_repaint.zig): `<pack>.png`
+/// is the pack's atlas painted again, its outline kept; `<pack>_cut.png` marks
+/// the pixels of the atlas that are made clear. The `.san` is copied, so the
+/// Game lays the pack as it lays the 2003 one. Where the folder lies in the mod
+/// says when the Game shows it: `<flora>_rm` in Remastered mode, a bridge's
+/// `<variant>_bare` at the turned camera steps (CameraTurn.h).
+fn repaintCommand(ctx: *bk_tool.Context, dir_arg: []const u8, pictures_arg: []const u8, out_arg: []const u8) !void {
+    const arena = ctx.arena;
+    const dir = try bk_tool.inputPath(arena, dir_arg);
+    const pictures = try bk_tool.inputPath(arena, pictures_arg);
+    const out = try bk_tool.inputPath(arena, out_arg);
+    const names = entries(arena, ctx.io, pictures, .file) catch |err| return ctx.failKey("views.err.read", .{ pictures, @errorName(err) });
+    try std.Io.Dir.cwd().createDirPath(ctx.io, out);
+    var made: usize = 0;
+    var changed: usize = 0;
+    for (names) |name| {
+        if (!std.ascii.endsWithIgnoreCase(name, ".png")) continue;
+        const stem = name[0 .. name.len - ".png".len];
+        const cut = std.mem.endsWith(u8, stem, "_cut");
+        const pack = if (cut) stem[0 .. stem.len - "_cut".len] else stem;
+        const picture_path = try std.fs.path.join(arena, &.{ pictures, name });
+        try depFile(ctx, picture_path);
+        const picture = formats.readRgbaPng(arena, try readFile(ctx, picture_path)) catch |err| return ctx.failKey("views.err.read", .{ picture_path, @errorName(err) });
+        var bytes: [4][]u8 = undefined;
+        for (pack_suffixes, 0..) |suffix, i| {
+            const path = try std.fmt.allocPrint(arena, "{s}{c}{s}{s}", .{ dir, std.fs.path.sep, pack, suffix });
+            try depFile(ctx, path);
+            bytes[i] = try readFile(ctx, path);
+        }
+        // pack_suffixes: .san, _c.dds, _h.dds, _l.dds
+        const laid = repaint.lay(arena, bytes[2], bytes[3], bytes[1], picture, cut) catch |err| return ctx.failKey("views.err.compose", .{ picture_path, @errorName(err) });
+        try writeOut(ctx, out, try std.fmt.allocPrint(arena, "{s}.san", .{pack}), bytes[0]);
+        try writeOut(ctx, out, try std.fmt.allocPrint(arena, "{s}_c.dds", .{pack}), laid.c);
+        try writeOut(ctx, out, try std.fmt.allocPrint(arena, "{s}_h.dds", .{pack}), laid.h);
+        try writeOut(ctx, out, try std.fmt.allocPrint(arena, "{s}_l.dds", .{pack}), laid.l);
+        made += 1;
+        changed += laid.changed;
+    }
+    try writeDeps(ctx);
+    try ctx.out.print("wrote {s}: {d} packs, {d} pixels changed\n", .{ out, made, changed });
 }
 
 /// `relight`: every object folder under objects-dir (one holding a `1.san`)

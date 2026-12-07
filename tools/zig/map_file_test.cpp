@@ -3783,6 +3783,49 @@ static void TestCameraTurnModelPath()
 	pStorage->RemoveStorage( "MOD" );
 }
 
+// What TestCameraTurnOwnPictures's data holds: the little winter fir's
+// Remastered picture and the winter asphalt bridge's packs without the bank,
+// intact and damaged (`zig build repainted-packs`), in a lower-case mod.
+static bool OwnPictureExists( const std::string &szName )
+{
+	std::string szLower = szName;
+	NStr::ToLower( szLower );
+	return szLower == "objects\\flora\\ussr\\winter\\furlittle_rm\\1.san" ||
+				 szLower == "bridges\\w_asphaltbridge\\02_bare\\1.san" || szLower == "bridges\\w_asphaltbridge\\02_bare\\2.san";
+}
+
+// A flora kind's Remastered picture and a bridge's packs without the painted
+// bank (CameraTurn.h, review 2026-12-07): the fir shows `<folder>_rm` only
+// with the option on, so the 2003 look keeps its green fir; a span takes
+// `<variant>_bare` at the three turned steps only, and only for a pack the
+// data holds there, so step 0 and a destroyed span show the 2003 picture.
+static void TestCameraTurnOwnPictures()
+{
+	const std::string szFir = "objects\\Flora\\USSR\\Winter\\FurLittle";
+	const std::string szOther = "objects\\Flora\\USSR\\Winter\\FurBig";
+	const std::string szBridge = "Bridges\\W_AsphaltBridge\\02";
+	if ( !Check( GetSingleton<IGlobalVars>() != 0, "the global vars are there to switch the option" ) )
+		return;
+	SetGlobalVar( NRemastered::pszOptionVar, 0 );
+	Check( NCameraTurn::RemasteredPath( szFir, OwnPictureExists ) == szFir, "with the option off the fir is the 2003 picture" );
+	SetGlobalVar( NRemastered::pszOptionVar, 1 );
+	Check( NCameraTurn::RemasteredPath( szFir, OwnPictureExists ) == szFir + "_rm", "with the option on the fir is its Remastered picture" );
+	Check( NCameraTurn::RemasteredPath( szOther, OwnPictureExists ) == szOther, "a kind without a Remastered picture keeps its own" );
+	SetGlobalVar( "MultiplayerGame", 1 );
+	Check( NCameraTurn::RemasteredPath( szFir, OwnPictureExists ) == szFir, "a multiplayer game is the 2003 game" );
+	RemoveGlobalVar( "MultiplayerGame" );
+	RemoveGlobalVar( NRemastered::pszOptionVar );
+	Check( NCameraTurn::BareSpanPath( szBridge, "1", 0, OwnPictureExists ) == szBridge, "at step 0 a span is the 2003 pack with its bank" );
+	for ( int nStep = 1; nStep < 4; ++nStep )
+	{
+		Check( NCameraTurn::BareSpanPath( szBridge, "1", nStep, OwnPictureExists ) == szBridge + "_bare", "at a turned step an intact span is the pack without the bank" );
+		Check( NCameraTurn::BareSpanPath( szBridge, "2", nStep, OwnPictureExists ) == szBridge + "_bare", "at a turned step a damaged span is the pack without the bank" );
+		Check( NCameraTurn::BareSpanPath( szBridge, "3", nStep, OwnPictureExists ) == szBridge, "a destroyed span, which the data holds no cut pack of, keeps the 2003 one" );
+	}
+	Check( NCameraTurn::BareSpanPath( szBridge, "1", 4, OwnPictureExists ) == szBridge, "step 4 is step 0" );
+	Check( NCameraTurn::BareSpanPath( "Bridges\\W_AsphaltBridge\\01", "1", 1, OwnPictureExists ) == "Bridges\\W_AsphaltBridge\\01", "a variant without cut packs keeps its own" );
+}
+
 static int Run( int argc, char **argv )
 {
 	Note( "map-file: sizeof(SLoadMapInfo)=%lu\n", NMapFile::LoadMapInfoSize() );
@@ -3793,6 +3836,7 @@ static int Run( int argc, char **argv )
 	TestComparatorSeesADifference();
 	TestRoundTripIsEquivalent();
 	TestCameraTurnModelPath();
+	TestCameraTurnOwnPictures();
 	bool bAll = false;
 	bool bM2Sweep = false;
 	for ( int i = 1; i < argc; ++i )

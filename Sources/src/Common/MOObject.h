@@ -27,6 +27,7 @@ class CMOObject : public CTRefCount<SMapObject>
 	CVec3 vTurnShift;											// how far a turned fence segment's picture, or a fir's at a camera step, stands from its place (world units)
 	CVec3 vShadowShift;										// how far a fence segment's shadow lies from its place under a turned sun, or a fir's with its picture (world units)
 	std::string szShownShadow;						// the folder whose shadow it casts (empty: its own)
+	std::string szShownOwn;								// the folder whose picture a flora shows as its own (NCameraTurn::RemasteredPath; not saved: empty after a load, and the first turn applied shows it again)
 	bool bShadowCast;											// a fence segment's shadow sprite holds its picture, laid as the shadow it casts (ISpriteVisObj::SetGroundCast)
 	bool bStands;											// a terra object whose turns the data holds (a rock): it stands in the scene as an object does, with a depth and a shadow
 	EObjGameType DrawnType() const { return bStands ? SGVOGT_OBJECT : pDesc->eGameType; }
