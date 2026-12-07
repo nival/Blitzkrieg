@@ -189,3 +189,15 @@ rocks a 2003 map already has: the editor gives each object the map holds without
 
 To take a new export: replace the folders under `tools/zig/fixtures/bk-views/kit-objects/` (and `index.json`), run `zig build
 kit-objects`, and look at a map that holds the rocks (`tutorial\tutorial5.bzm`) at the four camera steps.
+
+## Repainted 2003 packs
+
+Two faults are mended in the 2003 pictures themselves, by program (spec: "A snowed fir, a bridge without its bank, two scarecrows"):
+the little winter fir gets snow (`<fir>_rm`, shown in Remastered mode), and the bridge slabs lose the river bank painted into them
+(`<variant>_bare`, shown at the turned camera steps). The pictures are tracked under `tools/zig/fixtures/bk-views/repaint/` by the
+pack's path under `Data`: `<pack>.png` is the pack's whole atlas painted again (its alpha must be the 2003 atlas's), `<pack>_cut.png`
+a mask of the atlas's size (opaque: the pixel is made clear); `index.json` lists each folder with the suffix of its folder in the mod.
+`zig build repainted-packs` (part of `camera-turn-mod` and `install-all`) lays them with
+`bk-views repaint <variant-dir> <pictures-dir> <out-dir>`, which copies the `.san` and changes the three atlases only where the picture
+does. The pictures are made outside the repo (the maintainer's folder `winter_20261207b`: `snow_fir.py`, `bank.py`, `fixtures.py`);
+after a new export run `zig build test-bk-views`.

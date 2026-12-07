@@ -2987,3 +2987,85 @@ fence corner, a green object cut at a straight line).
   draw cost of far to near (one draw a picture instead of one a kind; not timed); buildings and fences, which are
   drawn in their own list before the objects and keep their order; the Map Editor's view; macOS and Linux beyond
   CI.
+
+## A snowed fir, a bridge without its bank, two scarecrows (2026-12-07)
+
+The maintainer's second round on the first USSR mission (`Data/Maps/USSR/Finland/intro_ussr.bzm`, winter, Remastered
+on, the camera turned): "This tree is too green for winter. We need more snow.", "the strange patch next to the house
+shouldn't be there" and "the crowscare should be more recognizable".
+
+- **The fir** is the winter kind `Objects/Flora/USSR/Winter/FurLittle` (not a summer fir on a winter map), and it is
+  green in the 2003 Game too: 0.303 of its 3047 pixels are snow (pale, nearly without colour), against 0.637, 0.747,
+  0.672 and 0.689 for FurMiddle, FurBig, FurMedium and FurVeryBig. It stands 339 times on the six shipped winter maps
+  (Summa 110, tutorial3 77, Tula 76, mozhaysk 51, intro_ussr 17, LostVictory 8) and 320 times in 173 random-map
+  patches. No other winter tree kind is snowless.
+- **Its Remastered picture** is made by program outside the repo (`snow_fir.py`, the maintainer's folder
+  `winter_20261207b`): snow is laid where the picture is lit from above (a pixel lighter than the boughs about it, open
+  to the sky in the rows above it, on the lit side), in lumps, up to nine tenths of the neighbours' mean share; each new
+  snow pixel takes a tone of the neighbours' snow by rank, the best lit place the lightest. 1068 pixels change, the
+  share is 0.653, no alpha changes. The result is the pack's atlas,
+  `tools/zig/fixtures/bk-views/repaint/Objects/Flora/USSR/Winter/FurLittle/1.png`.
+- **The Game** shows a flora kind's `<folder>_rm` where the mod holds one and the Remastered option is on
+  (`NCameraTurn::RemasteredPath`, `CMOObject::ApplyCameraTurn`), at every step and under every light (`1_l<k>`, relit as
+  every flora picture is). With the option off, in multiplayer and in a replay recorded without it, the 2003 fir stays.
+  The picture has the 2003 canvas and outline, so the zero cross, the 2003 shadow, the round cast and
+  `FloraBodyBehind`'s shift are untouched.
+- **The patch** stands beside the railway hut (`RailroadLittleHouse`, camera `1739x2171`; the brief's guess RusHouse12
+  was another house), which stands at the end of the road bridge `W_AsphaltBridge_01`. A begin or end slab's picture
+  holds, besides the deck and the pier, the bank of the river it was painted for. At an odd step the span is drawn by
+  the other variant's pictures (`TurnedSpan`), and that variant's bank, painted for a river that runs the other way,
+  lies on the land: yellow rock on the snow at the hut's foot. It showed with the hut's new winter kit view as it did
+  with the projected one. Without the mod's turned folders of the ravine Big 02 it showed too (the first guess).
+- **Slabs without their bank.** `bank.py` (same folder) reads a slab: the deck's near edge is a line of slope 1/2,
+  found per column; the pier is the line slab's own, laid where it fits best along the bridge; what else hangs below
+  the edge, in one piece, is the bank. It is cut only where that reading is sure (the edge within 2 pixels of the line
+  slab's, 0.4 of the pier found again, the piece 0.08 of the slab): the slab whose bank lies in front of the pier
+  (variant 01 the end slab, 02 the begin slab), intact and damaged, of AsphaltBridge, AsphaltBridge_special,
+  W_AsphaltBridge and W_AsphaltBridge_special (2583 to 3614 pixels a slab), and of WoodenLittle and W_WoodenLittle intact
+  (400 to 443): 20 packs in 12 folders, as masks `<pack>_cut.png` under `tools/zig/fixtures/bk-views/repaint/Bridges`.
+  At camera steps 1 to 3 a span's part is taken from `<variant>_bare` where the mod holds the pack
+  (`NCameraTurn::BareSpanPath`, `DrawSegment`); step 0 and every pack without a mask show the 2003 picture.
+- **`bk-views repaint <variant-dir> <pictures-dir> <out-dir>`** (`tools/zig/bk_views_repaint.zig`) lays both kinds of
+  picture over a 2003 pack. The `.san` is copied, so the sprites' squares and the zero cross are the 2003 ones. Of the
+  three atlases only the pixels the picture changes are written: in `_h` the colour (repaint) or the alpha (cut), in
+  `_l` the same at five bits a channel with its own alpha bit, in `_c` the colour half of each touched DXT5 block
+  (repaint; three pairs of ends tried, then least squares) or its alpha half (cut; where the block holds a clear level
+  only the cut pixels' indices change). A repainted picture whose outline differs from the 2003 atlas is refused.
+  `zig build repainted-packs` lays every folder of `repaint/index.json` and installs it into the mod under its suffix
+  (`_rm`, `_bare`); it is part of `full3d-mod`, `camera-turn-mod` and `install-all`.
+- **The scarecrows** are `Objects/SimpleObjects/ussr/Summer/RusSyn` (blue coat, straw hat; 64 on 15 maps, 38 in
+  patches) and `UkraineSyn` (red coat, a pot for a head; 32 on 12 maps, 44 in patches); both have summer pictures
+  only. Their turns were the 2003 picture projected on a block: a blob on a stick. Each is now a kit model built by
+  program (`D:/bk-v2/scarecrows`, `README.md` there): a pole, a cross arm, a coat sheet with an open front, a ragged
+  hem and sleeves, straw at the cuffs and the neck, a sack head with a straw hat or a pot. Colours are read off the
+  2003 picture as numbers; no pixel of it is laid on a model. Outline against the 2003 picture at step 0 (IoU): 0.813
+  and 0.702. The views are `tools/zig/fixtures/bk-views/kit-objects/SimpleObjects/ussr/summer/RusSyn` and
+  `UkraineSyn` with their paths in `kit-objects/index.json`; both are props of `shape-ids.json`, so `build.zig` lays
+  them as it does a stall's. As a stall's, the model is the picture at step 0 too.
+- **Tests.** `zig build test-bk-views`, "repaint lays the snowed fir on its 2003 outline and cuts a bridge slab's
+  bank, every other byte kept": the fir's alphas, alpha bits and DXT5 alpha halves are the 2003 ones, its snow share
+  goes from under a third to over six tenths, the compressed atlas is no further from the picture than the 2003 one is
+  from its own by a quarter; the cut clears exactly the mask's pixels and changes no colour byte; every fixture fits
+  its pack. `zig build test-map-files`, `TestCameraTurnOwnPictures`: the fir's folder with the option on, off and in
+  multiplayer; a span's folder at steps 0 to 4 for an intact, a damaged and a destroyed pack. Both exit 0 on Windows
+  x64.
+- **Seen in the Game** (Windows x64 debug, the branch's Game, a scratch copy of the mod with the new folders laid by
+  the branch's `bk-views`; before and after at the four steps, measured by `measure.py`): at the hut the bank's pixels
+  (warm, not dark) among the pixels that differ are 659 before and 0 after at step 1, 241 and 0 at step 2; steps 0 and
+  3 differ by falling snow only (118 to 142 scattered pixels). At two firs the share of snow among the pixels that
+  differ goes from 0.03 to 0.58 and from 0.02 to 0.53 at step 0, and rises at every turned step; the shots with and
+  without shadows differ in the same pixels to within 8, so no shadow moved; with `-remastered=off` the two shots
+  differ by 14 and 108 scattered pixels (snowfall), the fir is the 2003 one. On Kursk both scarecrows show the model
+  at all four steps, two places each. On Dessau (summer AsphaltBridge 01 and 02, four bridges) the Game runs the four
+  steps with the cut packs; the ends there lie in real banks or behind houses, and the moving water makes a count
+  useless. Review PDF: `D:/bk-v2/reviews/winter_fir_patch_scarecrow_2026-12-07c.pdf`.
+- **Not done, not looked at.** The bank that lies behind the pier (variant 01 the begin slab, 02 the end slab) is not
+  cut: the reading cannot tell it from the pier there, and at step 3 a narrow strip of it still shows left of the hut.
+  The snow and gravel the slabs paint above the deck's far edge stay. The destroyed packs, the heavy wooden bridge
+  (no bank found), the railway bridges and the other kinds were read and hold no sure bank; none of them was looked
+  at in the Game. The summer cut was seen on Dessau only. The scarecrows' winter look (there is no 2003 winter picture)
+  and the scarecrows in the Map Editor were not looked at. `zig build repainted-packs` was run (exit 0; its folders are
+  byte for byte the ones the Game was shown); `kit-objects` was not (the brief kept the big mod steps out of the
+  worktree, and CI does not run them): the scarecrows' folders were laid by the same `bk-views kit` command by hand
+  over the turns of the scratch mod. The Map Editor and Resource Editor tiers and the camera turn Game tiers were
+  not run here; macOS and Linux are CI's.
