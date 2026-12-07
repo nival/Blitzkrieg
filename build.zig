@@ -10606,6 +10606,48 @@ fn addFull3d(b: *std.Build, target: std.Build.ResolvedTarget, views: *std.Build.
         in_mod.step.dependOn(&kit_check.step);
         object_step.dependOn(&in_mod.step);
     }
+    // The 2003 packs painted over or cut by program (the little winter fir with snow, the bridge slabs
+    // without their painted bank): each folder of the index is laid by `bk-views repaint` and installed
+    // beside the 2003 folder's place in the mod under the suffix the Game looks for (CameraTurn.h:
+    // RemasteredPath, BareSpanPath). The pack's `.san` is the 2003 one, so no pack is composed.
+    const repaint_root = "tools/zig/fixtures/bk-views/repaint";
+    b.dependOnFileContents(b.path(repaint_root ++ "/index.json"));
+    const RepaintIndex = []const struct { path: []const u8, suffix: []const u8 };
+    const repaint_bytes = b.root.root_dir.handle.readFileAlloc(b.graph.io, repaint_root ++ "/index.json", b.allocator, .limited(8 * 1024 * 1024)) catch |err| @panic(@errorName(err));
+    const repaint_index = std.json.parseFromSliceLeaky(RepaintIndex, b.allocator, repaint_bytes, .{ .ignore_unknown_fields = true }) catch |err| @panic(@errorName(err));
+    const repaint_step = b.step("repainted-packs", "Lay the pictures of tools/zig/fixtures/bk-views/repaint over their 2003 packs with bk-views repaint (the little winter fir with snow as <fir>_rm, shown in Remastered mode; the bridge slabs without their painted bank as <variant>_bare, shown at the turned camera steps) and install them into the mod zig-out/remastered/mods/remastered_views (part of full3d-mod, camera-turn-mod and install-all)");
+    for (repaint_index) |r| {
+        const parent = std.fs.path.dirname(r.path).?;
+        const name = b.fmt("{s}{s}", .{ std.fs.path.basename(r.path), r.suffix });
+        const lay = b.addRunArtifact(views);
+        lay.setCwd(b.path("."));
+        setUserRootsForTest(lay, "bk-views-user");
+        lay.addArgs(&.{ "repaint", b.fmt("Data/{s}", .{r.path}), b.fmt("{s}/{s}", .{ repaint_root, r.path }) });
+        const laid = lay.addOutputDirectoryArg(name);
+        _ = lay.addPrefixedDepFileOutputArg("--deps=", "deps.d");
+        lay.expectExitCode(0);
+        // The mod's data folder spells the top folders as the Game's Data does.
+        const top = std.mem.indexOfScalar(u8, parent, '/').?;
+        const in_mod = b.addInstallDirectory(.{ .source_dir = laid, .install_dir = .prefix, .install_subdir = b.fmt("remastered/mods/remastered_views/data/{s}{s}/{s}", .{ if (std.mem.eql(u8, parent[0..top], "Bridges")) "bridges" else "objects", parent[top..], name }) });
+        repaint_step.dependOn(&in_mod.step);
+        // A flora picture is shown at the turned steps lit by the sun fixed in the world (`1_l<k>`,
+        // objects-relight); the repainted one is relit the same way, into the same folder.
+        if (std.mem.startsWith(u8, r.path, "Objects/")) {
+            const relight = b.addRunArtifact(views);
+            relight.setCwd(b.path("."));
+            setUserRootsForTest(relight, "bk-views-user");
+            relight.addArg("relight");
+            relight.addDirectoryArg(laid);
+            const relit = relight.addOutputDirectoryArg(name);
+            relight.addFileInput(b.path(sprite_bin));
+            relight.step.dependOn(sprite.install);
+            addPathDir(relight, rootPath(b, "zig-out/bin"));
+            relight.expectExitCode(0);
+            const relit_in_mod = b.addInstallDirectory(.{ .source_dir = relit, .install_dir = .prefix, .install_subdir = b.fmt("remastered/mods/remastered_views/data/objects{s}/{s}", .{ parent[top..], name }) });
+            repaint_step.dependOn(&relit_in_mod.step);
+        }
+    }
+    mod.dependOn(repaint_step);
     mod.dependOn(object_step);
     kit_step.dependOn(object_step);
     b.step("full3d-review", "Lay out every model bk-views model3d wrote to zig-out/full3d/models (the full3d-<region> steps) in zig-out/review/full3d.pdf, with full3d.csv and the ranked needs-paint and needs-mesh-fix lists in full3d-ranked.csv").dependOn(&review.step);

@@ -260,14 +260,16 @@ static float Overlap( const CTRect<float> &a, const CTRect<float> &b )
 // One part of the span drawn as the segment of the bridge kind at pDesc, at
 // vPos (its shadow: ApplyCameraTurn).
 static void DrawSegment( SMapObject *pMO, const SGDBObjectDesc *pDesc, const SBridgeRPGStats::SSegmentRPGStats &segment,
-												 const CVec3 &vPos, const WORD wDir, const NTimer::STime &currTime, IVisObjBuilder *pVOB )
+												 const CVec3 &vPos, const WORD wDir, const NTimer::STime &currTime, IVisObjBuilder *pVOB, const int nStep )
 {
 	if ( pMO == 0 )
 		return;
 	// Placed first: a sprite pack keeps the place it had when its picture was
 	// last taken (Update), and the scene does not update a static object.
 	pMO->SetPlacement( vPos, wDir );
-	const std::string szPartName = pDesc->szPath + "\\" + segment.szModel;
+	// At a turned step the pack without the bank painted for the 2003 view's
+	// river, where the data holds it (NCameraTurn::BareSpanPath).
+	const std::string szPartName = NCameraTurn::BareSpanPath( pDesc->szPath, segment.szModel, nStep ) + "\\" + segment.szModel;
 	pVOB->ChangeObject( pMO->pVisObj, szPartName.c_str(), 0, SGVOT_SPRITE );
 	GetAnim<ISpriteAnimation>( pMO->pVisObj )->SetFrameIndex( segment.nFrameIndex );
 	pMO->pVisObj->Update( currTime, true );
@@ -459,7 +461,7 @@ void CMOBridgeSpan::ApplyCameraTurn( const NTimer::STime &currTime, IVisObjBuild
 	for ( int i = 0; i < 3; ++i )
 	{
 		const SBridgeRPGStats::SSegmentRPGStats &segment = pRPG->GetSegmentStats( segments[i] );
-		DrawSegment( const_cast<SMapObject*>( parts[i] ), pDesc, segment, vPlacement + NCameraTurn::ViewOffset( segment.vRelPos + vShift, nCameraTurn ), wPlacementDir, currTime, pVOB );
+		DrawSegment( const_cast<SMapObject*>( parts[i] ), pDesc, segment, vPlacement + NCameraTurn::ViewOffset( segment.vRelPos + vShift, nCameraTurn ), wPlacementDir, currTime, pVOB, nCameraTurn );
 	}
 	// The shadows: the span that casts them (NCameraTurn::LaidShadowTurn), its
 	// parts' places turned as its shadow is laid, and the turn it is laid by.
