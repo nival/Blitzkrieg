@@ -239,6 +239,37 @@ namespace NCameraTurn
 		}
 		return szVariant;
 	}
+	// The folder of the picture a flora kind shows with Remastered on, at every
+	// step and under every light: `<variant>_rm` where the data holds it
+	// (bk-views snow: the kind's 2003 picture with snow laid on its boughs, on
+	// the same canvas and with the same outline, so its zero cross, its shadow
+	// and its round cast are the 2003 picture's), else the variant itself. The
+	// winter fir `FurLittle` is the one kind the mod holds it for: its 2003
+	// picture is a green fir with a little snow among firs laden with it
+	// (review 2026-12-07: "This tree is too green for winter. We need more
+	// snow."). With the option off the 2003 picture stays.
+	inline std::string RemasteredPath( const std::string &szVariant, TExists pfnExists = 0 )
+	{
+		if ( NRemastered::Enabled() && StreamExists( szVariant + "_rm\\1.san", pfnExists ) )
+			return szVariant + "_rm";
+		return szVariant;
+	}
+	// The folder of the pictures a bridge kind's spans show at a turned step:
+	// `<variant>_bare` where the data holds the pack (bk-views bank: the 2003
+	// pack with the land painted under the deck's near edge beside the pier
+	// left out), else the variant itself. A begin or an end span's 2003 picture
+	// holds the bank of the river it was painted for; at a turned step the
+	// span is shown by another span's picture (CMOBridgeSpan::ApplyCameraTurn),
+	// and that span's bank lay on the land beside the bridge as a patch (review
+	// 2026-12-07, the first USSR mission: "the strange patch next to the house
+	// shouldn't be there", yellow rock on the snow). At step 0 every span keeps
+	// its 2003 picture, bank and all.
+	inline std::string BareSpanPath( const std::string &szVariant, const std::string &szModel, const int nStep, TExists pfnExists = 0 )
+	{
+		if ( ( nStep & 3 ) != 0 && StreamExists( szVariant + "_bare\\" + szModel + ".san", pfnExists ) )
+			return szVariant + "_bare";
+		return szVariant;
+	}
 	// The folder of a variant's turn k under light index l (SunTurn.h's
 	// LightIndex: the camera's step plus the sun's turn; with the sun where 2003
 	// had it, the step): `<variant>_r<k>_l<l>` where the data holds it (bk-views
