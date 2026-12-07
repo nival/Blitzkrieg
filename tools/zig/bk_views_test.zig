@@ -1885,6 +1885,51 @@ test "the tracked kit views hold four turns under four lights of every state of 
     try std.testing.expect(shaded > 1000);
 }
 
+test "a winter kit view under the light that leaves it most in the shade keeps over half of its brightness under the lightest" {
+    // The maintainer on the first USSR mission in the Game (2026-12-07): "the shadows are making the colors too
+    // dark". A face the sun does not reach had the sky and the fill alone; snow lies about a winter building and
+    // throws the sun's light back at it (tools/blender/README.md, "Winter"). Per winter state and turn: the mean
+    // colour of the picture's opaque pixels under each of the four lights, the darkest over the lightest. The
+    // views of pull request 28 had 0.498 to 0.647 as the least of a building; with the snow's light 0.586 to 0.701.
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const root = "tools/zig/fixtures/bk-views/kit-views";
+    const index = try std.json.parseFromSliceLeaky([]const struct { page: u32, path: []const u8 }, arena, try read(arena, root ++ "/index.json"), .{});
+    const floor = 0.55;
+    var measured: usize = 0;
+    for (index) |entry| {
+        const json = try std.json.parseFromSliceLeaky(std.json.Value, arena, try read(arena, try std.fmt.allocPrint(arena, "{s}/{s}/views.json", .{ root, entry.path })), .{});
+        const held = json.object.get("states").?.object;
+        for ([_][]const u8{ "1w", "2w", "3w" }) |state| {
+            if (held.get(state) == null) continue;
+            for (0..4) |turn| {
+                var darkest: f64 = std.math.inf(f64);
+                var lightest: f64 = 0;
+                for (0..4) |light| {
+                    const picture = try views.readRgbaPng(arena, try read(arena, try std.fmt.allocPrint(arena, "{s}/{s}/{s}_{d}_l{d}.png", .{ root, entry.path, state, turn, light })));
+                    var sum: f64 = 0;
+                    var opaque_pixels: f64 = 0;
+                    for (picture.pixels) |p| {
+                        if (p[3] != 255) continue;
+                        sum += @as(f64, @floatFromInt(@as(u32, p[0]) + p[1] + p[2]));
+                        opaque_pixels += 1;
+                    }
+                    try std.testing.expect(opaque_pixels > 0);
+                    const mean = sum / opaque_pixels;
+                    darkest = @min(darkest, mean);
+                    lightest = @max(lightest, mean);
+                }
+                errdefer std.debug.print("{s} {s} turn {d}: darkest light {d:.1} of lightest {d:.1}\n", .{ entry.path, state, turn, darkest, lightest });
+                try std.testing.expect(darkest >= floor * lightest);
+                measured += 1;
+            }
+        }
+    }
+    // The ten buildings of the first winter views, three states, four turns.
+    try std.testing.expect(measured >= 10 * 3 * 4);
+}
+
 test "repaint lays the snowed fir on its 2003 outline and cuts a bridge slab's bank, every other byte kept" {
     var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena_state.deinit();

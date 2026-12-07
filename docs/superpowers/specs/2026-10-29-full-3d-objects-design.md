@@ -804,3 +804,90 @@ wrong." Cause: "Winter" above. A turned building in winter was its 2003 winter p
 - **Left open.** The 109 props with a `1w` (fences, trees, stalls) have no kit views of a winter; a fir's winter
   shadow and the tents are the second agent's part of the same review. Not run: macOS and Linux (CI on push), the
   release build, the Map Editor and the Resource Editor on a winter state, the full sweep (left to the maintainer).
+
+## Winter kit views, second round: the ground's light and the ground's snow (2026-12-07)
+
+The maintainer judged the pilot in the Game (`intro_ussr`, Remastered on, camera turned): the bunker "now good, but
+the snow cover is still differing from the patches around", "the shadows make the bunker slit too dark"; the house
+"the shadows are making the colors too dark"; "The same is true for the cliffs in the shadows, they should be a
+little lighter"; "The logs behind look a little unnatural."
+
+- **Measured first** (the installed Game on that map at nine places, four camera steps, sun turn 0, on a mod that
+  holds the pilot's ten winter kit buildings; shots as shown and without shadows and units). The Game lays no shadow
+  of its own on these pictures: of a building's wall pixels none is darker in the shot as shown than nine tenths of
+  the shot without shadows. What is dark is dark in the rendered view. The Game shows a picture at 0.56 of its
+  colours on this map and the snow ground at about 0.512 of its tiles: snow that is to
+  meet the ground is 211, 218, 220 in a picture (the tiles' mean without their tufts of grass, which the eye
+  takes for the ground's snow; with the tufts in the mean, 202, 209, 207, the bunker's snow lay 9 under the ground
+  beside it). The house of the maintainer's picture is the railway hut
+  (`railroadlittlehouse`, by the bridge), not `house12`. Its 2003 winter picture has the lit wall at 138 and the
+  shadowed one at 92 (sRGB value of the linear mean luminance); the kit view under the 2003 light had 181 and 82, and
+  65 and 78 for the two walls under light 3.
+- **The ground's light.** A face the sun does not reach had the sky (0.1) and the fill (0.51) alone. Three lamps
+  without shadows now shine up from below the horizon, from opposite the sun's ground direction (straight and 45
+  degrees to either side, shares 0.3, 0.35, 0.35), in the ground's tone: 0.6 of the sun's strength over snow (the
+  winter buildings and the winter ravines), 0.2 over grass (the summer ravines and the coast cliffs). The light stays
+  fixed in the world as the sun does. A lit face hardly changes; a shadowed one takes what the ground throws back.
+  Pipeline: `ground_bounce.py` in `winter_20261207`, used by `winter_bl.py` and by the cliffs' `cliff_suns.py`
+  (`CLIFF_GROUND=snow|grass|none`).
+- **The snow is the ground's.** Until this round the snow's colour was fitted to each page's 2003 winter picture; in
+  the Game the bunker's snow then lay 9 lighter than the ground at step 0 and 14 darker at step 3, the hut's roof 18
+  to 24 lighter in the sun and 30 to 37 darker out of it. Now (a) level snow in the sun renders as 211, 218, 220 on
+  every page (a level square beside the model, fitted in three rounds); (b) its grain is the Game's own snow tiles
+  laid at the terrain's size, without their tufts of grass (which showed as green flecks on the first try); (c) 0.7 of
+  that tone is the snow's own under any light, the lights give the rest: the Game lights its ground flat, and with
+  the lights alone a mound's far side stayed 13 to 26 under the ground in the Game's shots, with a share of one
+  half about ten.
+- **What changed in the repository.** Pictures only: the 480 winter pictures of the ten buildings
+  (`<n>w_<turn>_l<light>.png`), the 80 of the five winter ravines, the 240 of the fifteen summer ravines and the
+  272 of the seventeen coast cliffs (`1_<turn>_l<light>.png`). No shadow, twin or `views.json` changed, no summer
+  picture of a building, and no code of the Game or of `bk-views`.
+- **Figures in the pictures** (sRGB value of the linear mean luminance of the pixels that are no snow):
+
+| what | before | after | 2003 picture |
+|---|---|---|---|
+| railway hut, shadowed wall under the 2003 light | 82 | 98 | 92 |
+| railway hut, the two walls under light 3 | 65, 78 | 83, 104 | |
+| railway hut, lit walls (lights 0, 1, 2) | 181, 209, 150 | 182, 209, 153 | 138 |
+| `wb/01` shadowed wall | 73 | 91 | 77 |
+| `wb/02` shadowed wall | 63 | 80 | 79 |
+| winter ravine Big 02, bare face at steps 0 to 3 | 89, 119, 88, 84 | 93, 119, 95, 91 | 113 (darkest quarter 70) |
+| winter ravine Big 06, bare face at steps 0 to 3 | 90, 107, 79, 83 | 95, 109, 90, 94 | 116 (69) |
+| summer ravine 12, 28, shadowed views | 69, 58 | 72, 61 | |
+| coast 28, shadowed views | 66, 69 | 70, 74 | |
+| coast 28, sunlit views | 122, 127 | 122, 127 | |
+
+  The darkest light's mean colour over the lightest's, the least per building over its winter states and turns: 0.50
+  to 0.65 before, 0.68 to 0.85 after. `test-bk-views` holds the winter fixtures to a floor of 0.55 ("a winter kit
+  view under the light that leaves it most in the shade keeps over half of its brightness under the lightest").
+- **In the Game** (same tour before and after, the changed buildings and ravines laid over the mod by `bk-views kit`
+  alone; measured in the shot without shadows; a building's view is found in the shot with likeness 0.99 to 1.00 but
+  for `house12`, which stands among firs, 0.90 to 0.97, whose figures are left out):
+
+| what | step 0 | step 1 | step 2 | step 3 |
+|---|---|---|---|---|
+| pillbox, walls and bare parts | 49 -> 50 | 69 -> 68 | 45 -> 52 | 46 -> 47 |
+| pillbox, their darkest quarter (the slit wall's shade) | 20 -> 34 | 36 -> 38 | 24 -> 32 | 24 -> 36 |
+| pillbox, snow against the ground beside it (red) | +10 -> -4 | +15 -> +1 | +10 -> -6 | +3 -> -11 |
+| railway hut, walls | 73 -> 75 | 87 -> 87 | 63 -> 69 | 44 -> 54 |
+| railway hut, their darkest quarter | 31 -> 37 | 48 -> 48 | 34 -> 40 | 29 -> 35 |
+| railway hut, roof snow against the ground | +29 -> +15 | +39 -> +25 | -38 -> -10 | -34 -> -6 |
+| `wb/02`, walls | 59 -> 63 | 80 -> 82 | 71 -> 75 | 45 -> 53 |
+| `wb/02`, snow against the ground | -10 -> +4 | -9 -> -4 | -9 -> -4 | -13 -> +1 |
+| `wt/01`, walls and bare parts | 53 -> 55 | 58 -> 59 | 47 -> 50 | 43 -> 46 |
+
+  The ground beside the hut at steps 0 and 1 is the trodden snow of the road (90 to 100, the open snow 112 to 121),
+  which is why its roof stays above it there. `wt/01` is a heap of crates and barrels with little snow: its pale
+  pixels are dusted wood, 26 to 35 under the ground before and after, and no figure of snow is given for it.
+
+  The snow's figure is the median of the picture's pale pixels that are not warm, against the median of the snow
+  ground in a ring of 8 to 40 pixels around the building.
+- **The bunker's slit wall** is part of "walls and bare parts" above; its darkest quarter is the row to read.
+- **The logs behind the bunker** are `Objects/SimpleObjects/Common/Summer/Debris/07`, a prop of its own placed
+  beside the pillbox, no part of its picture. It has no model: turned, the Game shows the 2003 picture laid on a
+  block of its outline (`bk-views side`), so the logs' round ends and the gaps between them are paint on flat sides.
+  Not changed in this round; it needs a model of its own, as Debris 05 and 06 got.
+- **Not looked at:** the summer ravines and the coast cliffs in the Game (their pictures were measured, no summer map
+  was toured); a turned sun (tours under sun turn 0 only); the damaged and destroyed winter states in the Game (their
+  pictures are rendered by the same rule and measured by the test); the remaining 84 buildings with winter pictures,
+  which have no winter views yet; macOS and Linux.
