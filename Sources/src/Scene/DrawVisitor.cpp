@@ -196,6 +196,22 @@ void CDrawVisitor::AddSingleSprite( const SBasicSpriteInfo *pObj, CSpriteVisList
 		const float fTX = vThrow.x - vBase.x, fTY = vThrow.y - vBase.y;
 		const float fDet = fAX * fUY - fUX * fAY;
 		pInfo->vCastOrigin.Set( vBase.x, vBase.y );
+		if ( pInfo->vCastAlong == VNULL3 && pInfo->fCastBehind != 0 )
+		{
+			// A round object whose body stands behind its zero cross (a fir with
+			// boughs down to the ground: the cross is their front edge): the plane
+			// stands at the body, the ground point straight up the screen from the
+			// base. The map is the same one; its fixed point moves there. Read
+			// through the zero cross, the whole picture stood on the boughs' front
+			// edge, and a shadow thrown towards the camera began where the picture
+			// ends, loose below the tree (review 2026-12-07).
+			CVec3 vAway( -vCastAlong.y, vCastAlong.x, 0 ), vAwayScreen, vBody;
+			matrix.RotateHVector( &vAwayScreen, pInfo->vCastBase + vAway );
+			if ( vAwayScreen.y > vBase.y )
+				vAway = -vAway;
+			matrix.RotateHVector( &vBody, pInfo->vCastBase + vAway * pInfo->fCastBehind );
+			pInfo->vCastOrigin.Set( vBody.x, vBody.y );
+		}
 		if ( fabs( fDet ) < 1e-6f )
 		{
 			pInfo->fCast[0] = pInfo->fCast[3] = 1.0f;

@@ -514,7 +514,9 @@ void CScene::Draw( ICamera *pCamera )
 		if ( !pDrawVisitor->sprites.empty() )
 		{
 			pGFX->SetShadingEffect( 3 );
-			DrawSprites( pDrawVisitor->sprites );
+			// Far to near in a turned view or under a turned sun; the 2003 view
+			// keeps the 2003 order, pixel for pixel.
+			DrawSprites( pDrawVisitor->sprites, NRemastered::Enabled() && ( nCameraTurn != 0 || NCameraTurn::SunTurn() != 0 ) );
 		}
 		g_nLandPass = 0;
 		if ( !pDrawVisitor->icons.empty() )
@@ -834,6 +836,28 @@ public:
 			return (pSp1->dwCheckFlags & 0xffff0000) < (pSp2->dwCheckFlags & 0xffff0000);
 	}
 };
+// The objects' pictures in a turned view (Remastered, a camera step or a sun
+// turn other than 0): by priority, then the farther first, whatever its
+// picture. A picture is blended over what is drawn and
+// writes depth wherever it is not clear, its soft edge and the faint pixels
+// around a winter tree's twigs too, so an object behind a tree that was drawn
+// after it (CSpritesSortFunctional draws picture by picture) lost every pixel
+// under them: of a container behind a double tree three quarters, four in ten
+// of them under twigs in earnest (review 2026-12-07, the first USSR mission
+// at step 1). Far to near, the tree lies over the container. The pictures of
+// one kind are no longer drawn in one go.
+class CSpritesFarFirstFunctional
+{
+public:
+	const bool operator()( const SBasicSpriteInfo *pSp1, const SBasicSpriteInfo *pSp2 ) const
+	{
+		if ( (pSp1->dwCheckFlags & 0xffff0000) != (pSp2->dwCheckFlags & 0xffff0000) )
+			return (pSp1->dwCheckFlags & 0xffff0000) < (pSp2->dwCheckFlags & 0xffff0000);
+		if ( pSp1->relpos.z != pSp2->relpos.z )
+			return pSp1->relpos.z > pSp2->relpos.z;
+		return pSp1->pTexture < pSp2->pTexture;
+	}
+};
 static struct SSpritesPackToDraw
 {
 	std::vector<const SSpriteInfo*> sprites;
@@ -859,19 +883,37 @@ inline void ReserveSprites2Draw( const int nNumElements )
 }
 template <class TDepthCalculator>
 void DrawSprites( CSpriteVisList &sprites, const TDepthCalculator &calculator,
-								  const CTRect<float> &rcScreen, IGFX *pGFX )
+								  const CTRect<float> &rcScreen, IGFX *pGFX, const bool bFarFirst = false )
 {
 	const int nNumSprites = sprites.size();
 	// stable_sort: sprites that compare equal have to keep the order the scene
 	// handed them over in, or equally-deep sprites swap and the overdraw flips.
-	std::stable_sort( sprites.begin(), sprites.end(), CSpritesSortFunctional() );
+	if ( bFarFirst )
+		std::stable_sort( sprites.begin(), sprites.end(), CSpritesFarFirstFunctional() );
+	else
+		std::stable_sort( sprites.begin(), sprites.end(), CSpritesSortFunctional() );
 	ReserveSprites2Draw( nNumSprites );
 	for ( CSpriteVisList::const_iterator it = sprites.begin(); it != sprites.end(); ++it )
 	{
-		switch ( (*it)->type ) 
+		if ( bFarFirst )
+		{
+			// Far to near holds across the two kinds of pack as well: the one
+			// gathered of the other kind is drawn before this picture joins its own.
+			if ( (*it)->type != SBasicSpriteInfo::TYPE_NORMAL_SPRITE && !sprites2Draw.sprites.empty() )
+			{
+				DrawSingleSpritesPack( sprites2Draw.sprites, calculator, rcScreen, pGFX );
+				Reserve2Draw( sprites2Draw, nNumSprites );
+			}
+			if ( (*it)->type != SBasicSpriteInfo::TYPE_COMPLEX_SPRITE && !complexsprites2Draw.sprites.empty() )
+			{
+				DrawComplexSpritesPack( complexsprites2Draw.sprites, calculator, rcScreen, pGFX );
+				Reserve2Draw( complexsprites2Draw, nNumSprites );
+			}
+		}
+		switch ( (*it)->type )
 		{
 			case SBasicSpriteInfo::TYPE_NORMAL_SPRITE:
-				if ( (*it)->pTexture != sprites2Draw.pTexture ) 
+				if ( (*it)->pTexture != sprites2Draw.pTexture )
 				{
 					if ( !sprites2Draw.sprites.empty() ) 
 					{
@@ -1332,12 +1374,12 @@ bool DrawComplexSpritesPack( const std::vector<const SComplexSpriteInfo*> &sprit
 	}
 	return DrawPackTemp( pGFX, sprites[0] );
 }
-void CScene::DrawSprites( CSpriteVisList &sprites )
+void CScene::DrawSprites( CSpriteVisList &sprites, const bool bFarFirst )
 {
 	if ( sprites.empty() )
 		return;
 	const CTRect<float> rcScreen = pGFX->GetScreenRect();
-	::DrawSprites( sprites, CNormalDepthCalculator(fZBias, fZBias2, NSceneScreenScale::GetGameplayScale(rcScreen)), rcScreen, pGFX );
+	::DrawSprites( sprites, CNormalDepthCalculator(fZBias, fZBias2, NSceneScreenScale::GetGameplayScale(rcScreen)), rcScreen, pGFX, bFarFirst );
 }
 // The ground pass of the pictures with a twin among sprites (g_nLandPass 1),
 // one picture a draw: they are few, and each is laid where the objects' pass

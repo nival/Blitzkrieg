@@ -294,7 +294,7 @@ void CMOObject::ApplyCameraTurn()
 				// hides most of its 2003 shadow (a bush: the sprite is a sliver
 				// beside it), the shadow laid turned is the one that picture casts
 				// (ISpriteVisObj::SetRoundCast), not the sliver turned and filled.
-				pShadowSprite->SetRoundCast( NCameraTurn::IsFlora( pDesc->szPath ) );
+				pShadowSprite->SetRoundCast( NCameraTurn::IsFlora( pDesc->szPath ), NCameraTurn::FloraBodyBehind( pDesc->szPath ) );
 			}
 			if ( NCameraTurn::IsFourSided( pDesc->szPath ) )
 			{
@@ -375,6 +375,17 @@ void CMOObject::ApplyCameraTurn()
 				if ( ISpriteVisObj *pShadowSprite = dynamic_cast<ISpriteVisObj*>( pShadow.GetPtr() ) )
 					pShadowSprite->SetScreenTurn( szCast.empty() ? nLight : 0, false );
 				pSprite->SetScreenTurn( 0, bRectangle && ( nCameraTurn & 1 ) != 0 );
+				// A fir whose boughs reach the ground has its zero cross at their
+				// front edge, and its body behind it (NCameraTurn::FloraBodyBehind).
+				// Drawn at the cross at every step, the body turned about the
+				// cross with the camera and wandered over the ground against the
+				// fences and houses beside it (review 2026-12-07: "tree positions
+				// are still not fine"). The picture, and with it the shadow, moves
+				// by what keeps the body on its step-0 ground point: nothing at
+				// step 0, nothing for a kind that stands on its cross.
+				const CVec3 vBodyShift = NCameraTurn::BodyShift( NCameraTurn::IsFlora( pDesc->szPath ) ? NCameraTurn::FloraBodyBehind( pDesc->szPath ) : 0, nCameraTurn );
+				ShiftPicture( vBodyShift );
+				ShiftShadow( vBodyShift );
 				if ( nLight != nShownLight || nShownTurn != 0 )
 				{
 					nShownTurn = 0;

@@ -85,7 +85,9 @@ const mod_tree = "objects/flora/USSR/summer/_NEW/_Lime";
 /// `cast`: under a turned light its shadow is cast from its own picture by the
 /// scene's sun (a fence segment since 2026-11-30), not a 2003 shadow laid
 /// turned.
-const Placed = struct { name: []const u8, player: i32, ring: f64, eighth: u32, reach: [4]i32, frame: ?u32 = null, cast: bool = false };
+/// `screen`: the object stands where the 2003 camera shows this offset from
+/// the screen's middle, not on a ring.
+const Placed = struct { name: []const u8, player: i32, ring: f64, eighth: u32, reach: [4]i32, frame: ?u32 = null, cast: bool = false, screen: ?[2]i32 = null };
 const ring = 560.0;
 const placed = [_]Placed{
     .{ .name = shed, .player = -1, .ring = 400, .eighth = 6, .reach = .{ -130, -150, 130, 90 } },
@@ -370,6 +372,250 @@ test "a bush's shadow under a turned light is cast from its picture: as wide as 
         std.debug.print("{s}a bush's shadow under a turned light is not the one its picture casts; the frames are in {s}\n", .{ report.items, root });
         return error.DrawnWrong;
     }
+}
+
+/// The winter firs whose boughs reach the ground (review 2026-12-07, the first
+/// USSR mission: "the shadows and tree positions are still not fine"). Such a
+/// fir's zero cross is the front edge of its boughs and its body stands
+/// behind it: `behind` pixels up the 2003 screen (Main/CameraTurn.h,
+/// `FloraBodyBehind`, two world units a pixel). Its shadow is cast from its
+/// picture as a bush's is.
+const Fir = struct { placed: Placed, behind: i32 };
+const fir_placed = [_]Fir{
+    .{ .placed = .{ .name = "W_FurVeryBig", .player = -1, .ring = gap_ring, .eighth = 1, .reach = .{ -110, -230, 110, 90 }, .cast = true }, .behind = 18 },
+    .{ .placed = .{ .name = "W_FurMedium", .player = -1, .ring = gap_ring, .eighth = 3, .reach = .{ -110, -230, 110, 90 }, .cast = true }, .behind = 12 },
+    .{ .placed = .{ .name = "W_FurMiddle", .player = -1, .ring = gap_ring, .eighth = 5, .reach = .{ -110, -230, 110, 90 }, .cast = true }, .behind = 10 },
+    .{ .placed = .{ .name = "W_FurLittle", .player = -1, .ring = gap_ring, .eighth = 7, .reach = .{ -110, -230, 110, 90 }, .cast = true }, .behind = 8 },
+};
+/// The lit ground under a fir, between its picture and its shadow, at the
+/// step whose light throws the shadow towards the camera: the mean over the
+/// columns where the shadow shows below the picture. The picture stood on its
+/// zero cross for the cast until 2026-12-07, so the shadow began where the
+/// picture ends: 20.2, 23.1, 17.3 and 14.0 pixels for the four at step 3 then,
+/// 5.3, 10.9, 2.7 and 4.6 with the plane at the body (a side bough's column
+/// has its shadow far below it at any base, so the mean does not reach 0).
+const max_fir_gap = 12.0;
+/// How far a fir's foot may be from where its body's ground point turns to.
+const max_fir_off = 3;
+/// The rows of a picture's foot: its lowest ones, whose middle is the trunk's.
+const foot_rows = 12;
+/// A fir's picture ends no further below its ground point than this (a
+/// moved one 2 * 18 further); lower in its window is the tip of the next fir.
+const fir_below = 45;
+
+test "a fir stands on its ground point at every camera step and its shadow begins under it" {
+    const io = testing.io;
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+
+    const game = (try game_views.envValue(allocator, "BK_VIEWS_GAME")) orelse {
+        std.debug.print("BK_VIEWS_GAME is not set: run zig build camera-turn-sun-game-reads-it\n", .{});
+        return error.MissingGame;
+    };
+    const cwd = std.Io.Dir.cwd();
+    const fir_scratch = scratch ++ "-fir";
+    const root = try std.fs.path.join(allocator, &.{ try std.process.currentPathAlloc(io, allocator), fir_scratch });
+    cwd.deleteTree(io, fir_scratch) catch {};
+    const data = try std.fs.path.join(allocator, &.{ root, "mods", turn.mod_name, "data" });
+    try cwd.createDirPath(io, data);
+    var objects_placed: [fir_placed.len]Placed = undefined;
+    for (fir_placed, 0..) |fir, i| objects_placed[i] = fir.placed;
+    try writeMod(io, allocator, data, "fir.xml", &objects_placed);
+
+    const objects = try turn.runGameWith(io, allocator, game, root, "objects", "fir.xml", look, "ON", objects_only, 4, true);
+    const shadowed = try turn.runGameWith(io, allocator, game, root, "shadows", "fir.xml", look, "ON", with_shadows, 4, true);
+    const plain = try turn.runGameWith(io, allocator, game, root, "no-shadows", "fir.xml", look, "ON", without_shadows, 4, true);
+
+    var failed = false;
+    var report: std.ArrayList(u8) = .empty;
+    try report.appendSlice(allocator, "step name: the foot's offset from the zero cross's ground point (where the body's ground point turns to); lit ground between picture and shadow, mean and largest over the columns / columns; shadow pixels\n");
+    for (fir_placed) |fir| {
+        const object = fir.placed;
+        const from = screenOf(object.ring, object.eighth);
+        const zero_foot = pictureFoot(objects[0], from, object.reach) orelse return error.NoPicture;
+        var worst_gap: f64 = 0;
+        for (0..4) |k| {
+            const at = screenOf(object.ring, (object.eighth + 2 * @as(u32, @intCast(k))) % 8);
+            const frames = [3][]const u8{ shadowed[k], plain[k], objects[k] };
+            const foot = pictureFoot(objects[k], at, object.reach) orelse return error.NoPicture;
+            // The body's ground point, `behind` up the step-0 screen from the
+            // zero cross, as step k shows it; the picture's body is `behind` up
+            // from its own cross at every step.
+            const body = turn.turnScreen(.{ centre[0], centre[1] - fir.behind }, k);
+            const want = [2]i32{ zero_foot[0] + body[0] - centre[0], zero_foot[1] + body[1] - centre[1] + fir.behind };
+            const loose = looseShadow(frames, at, object.reach);
+            const gap = footGap(frames, at, object.reach);
+            try report.print(allocator, "{d} {s}: {d},{d} ({d},{d}); {d:.1} {d} / {d}; {d}\n", .{ k, object.name, foot[0], foot[1], want[0], want[1], loose.mean, loose.largest, loose.columns, gap.pixels });
+            if (@abs(foot[0] - want[0]) > max_fir_off or @abs(foot[1] - want[1]) > max_fir_off) failed = true;
+            if (k == 0) continue;
+            // At step 1 the light throws the shadow away from the camera, and
+            // one that begins under the body lies behind the fir for the most
+            // part (39 to 239 pixels in sight): held at steps 2 and 3.
+            if (k != 1 and gap.pixels < min_shadow_pixels) failed = true;
+            worst_gap = @max(worst_gap, loose.mean);
+        }
+        if (worst_gap > max_fir_gap) failed = true;
+    }
+    try cwd.writeFile(io, .{ .sub_path = try std.fs.path.join(allocator, &.{ root, "scores.txt" }), .data = report.items });
+    if (failed) {
+        std.debug.print("{s}a fir does not stand on its ground point, or its shadow lies loose below it; the frames are in {s}\n", .{ report.items, root });
+        return error.DrawnWrong;
+    }
+}
+
+/// Containers of the first USSR mission behind winter trees (review
+/// 2026-12-07: "Tents are missing behind the tree"). A bare winter tree's
+/// picture has faint pixels all through its crown, and every pixel that is not
+/// clear writes depth: a container behind it, drawn after it, lost every pixel
+/// under them. In a turned view the objects' pictures are drawn far to near
+/// (Scene/SceneDraw.cpp, `CSpritesFarFirstFunctional`); the 2003 view keeps
+/// the 2003 order, picture by picture. Each container has a tree's crown
+/// before it at step 0 (`behind_trees`) and another's at step 2
+/// (`behind_trees_turned`, behind it at step 0); `behind_alone` is the same
+/// map without the trees.
+const behind_reach = [4]i32{ -70, -80, 70, 40 };
+const behind_alone = [_]Placed{
+    .{ .name = "Container07", .player = -1, .ring = 0, .eighth = 0, .reach = behind_reach, .screen = .{ -372, 0 } },
+    .{ .name = "Container09", .player = -1, .ring = 0, .eighth = 0, .reach = behind_reach, .screen = .{ -132, 0 } },
+    .{ .name = "Container07", .player = -1, .ring = 0, .eighth = 0, .reach = behind_reach, .screen = .{ 128, 0 } },
+    .{ .name = "Container09", .player = -1, .ring = 0, .eighth = 0, .reach = behind_reach, .screen = .{ 368, 0 } },
+};
+const behind_trees = [_]Placed{
+    .{ .name = "W_DoubleTree", .player = -1, .ring = 0, .eighth = 0, .reach = behind_reach, .screen = .{ -362, 70 } },
+    .{ .name = "W_DoubleTree", .player = -1, .ring = 0, .eighth = 0, .reach = behind_reach, .screen = .{ -122, 70 } },
+    .{ .name = "W_BigBirch", .player = -1, .ring = 0, .eighth = 0, .reach = behind_reach, .screen = .{ 138, 70 } },
+    .{ .name = "W_BigBirch", .player = -1, .ring = 0, .eighth = 0, .reach = behind_reach, .screen = .{ 378, 70 } },
+};
+const behind_trees_turned = [_]Placed{
+    .{ .name = "W_DoubleTree", .player = -1, .ring = 0, .eighth = 0, .reach = behind_reach, .screen = .{ -382, -70 } },
+    .{ .name = "W_DoubleTree", .player = -1, .ring = 0, .eighth = 0, .reach = behind_reach, .screen = .{ -142, -70 } },
+    .{ .name = "W_BigBirch", .player = -1, .ring = 0, .eighth = 0, .reach = behind_reach, .screen = .{ 118, -70 } },
+    .{ .name = "W_BigBirch", .player = -1, .ring = 0, .eighth = 0, .reach = behind_reach, .screen = .{ 358, -70 } },
+};
+/// Of a container's pixels, how many may show the black backdrop with a tree
+/// before it in a turned view: a tree's own darkest twigs (6 to 43 of 2179
+/// and 2515 measured far to near; in the 2003 order 510 and 566 of
+/// Container07's in one run and 591 and 663 of Container09's in another,
+/// whichever picture is drawn after the trees').
+const max_behind_cut = 0.05;
+
+test "a container behind a winter tree keeps its pixels under the tree's faint ones" {
+    const io = testing.io;
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+
+    const game = (try game_views.envValue(allocator, "BK_VIEWS_GAME")) orelse {
+        std.debug.print("BK_VIEWS_GAME is not set: run zig build camera-turn-sun-game-reads-it\n", .{});
+        return error.MissingGame;
+    };
+    const cwd = std.Io.Dir.cwd();
+    const behind_scratch = scratch ++ "-behind";
+    const root = try std.fs.path.join(allocator, &.{ try std.process.currentPathAlloc(io, allocator), behind_scratch });
+    cwd.deleteTree(io, behind_scratch) catch {};
+    const data = try std.fs.path.join(allocator, &.{ root, "mods", turn.mod_name, "data" });
+    try cwd.createDirPath(io, data);
+    try writeMod(io, allocator, data, "alone.xml", &behind_alone);
+    try writeMod(io, allocator, data, "behind.xml", &(behind_alone ++ behind_trees ++ behind_trees_turned));
+
+    const alone = try turn.runGameWith(io, allocator, game, root, "alone", "alone.xml", look, "ON", objects_only, 3, true);
+    const behind = try turn.runGameWith(io, allocator, game, root, "behind", "behind.xml", look, "ON", objects_only, 3, true);
+
+    var failed = false;
+    var report: std.ArrayList(u8) = .empty;
+    try report.appendSlice(allocator, "step, container behind tree: its pixels; of them the black backdrop with the tree before it (step 0: the 2003 order, reported; step 2: far to near, held)\n");
+    for (behind_alone, behind_trees) |object, tree| {
+        for ([_]usize{ 0, 2 }) |k| {
+            const at = turn.turnScreen(.{ centre[0] + object.screen.?[0], centre[1] + object.screen.?[1] }, k);
+            var pixels: usize = 0;
+            var cut: usize = 0;
+            var y = at[1] + object.reach[1];
+            while (y <= at[1] + object.reach[3]) : (y += 1) {
+                var x = at[0] + object.reach[0];
+                while (x <= at[0] + object.reach[2]) : (x += 1) {
+                    if (!units.drawn(units.rgb(alone[k], x, y))) continue;
+                    pixels += 1;
+                    if (!units.drawn(units.rgb(behind[k], x, y))) cut += 1;
+                }
+            }
+            try report.print(allocator, "{d} {s} behind {s}: {d}; {d}\n", .{ k, object.name, tree.name, pixels, cut });
+            if (pixels < 500) failed = true;
+            if (k != 0 and @as(f64, @floatFromInt(cut)) > max_behind_cut * @as(f64, @floatFromInt(pixels))) failed = true;
+        }
+    }
+    try cwd.writeFile(io, .{ .sub_path = try std.fs.path.join(allocator, &.{ root, "scores.txt" }), .data = report.items });
+    if (failed) {
+        std.debug.print("{s}a container behind a winter tree is cut under the tree's faint pixels; the frames are in {s}\n", .{ report.items, root });
+        return error.DrawnWrong;
+    }
+}
+
+/// Where a picture's foot is against the ground point `at` in a shot of
+/// objects only: the middle column of its lowest `foot_rows` rows, and its
+/// lowest row.
+fn pictureFoot(frame: []const u8, at: [2]i32, reach: [4]i32) ?[2]i32 {
+    var bottom: ?i32 = null;
+    var y = at[1] + @min(reach[3], fir_below);
+    while (y >= at[1] + reach[1] and bottom == null) : (y -= 1) {
+        var x = at[0] + reach[0];
+        while (x <= at[0] + reach[2]) : (x += 1) {
+            if (units.drawn(units.rgb(frame, x, y))) {
+                bottom = y;
+                break;
+            }
+        }
+    }
+    const low = bottom orelse return null;
+    var sum: i64 = 0;
+    var count: i64 = 0;
+    y = low;
+    while (y > low - foot_rows) : (y -= 1) {
+        var x = at[0] + reach[0];
+        while (x <= at[0] + reach[2]) : (x += 1) {
+            if (!units.drawn(units.rgb(frame, x, y))) continue;
+            sum += x - at[0];
+            count += 1;
+        }
+    }
+    return .{ @intCast(@divTrunc(sum, count)), low - at[1] };
+}
+
+/// The lit ground between an object's picture and its shadow below it: over
+/// the columns where the shadow shows under the picture's lowest pixel, the
+/// lit pixels between the two (mean and largest), and how many columns.
+const Loose = struct { mean: f64, largest: usize, columns: usize };
+fn looseShadow(frames: [3][]const u8, at: [2]i32, reach: [4]i32) Loose {
+    var sum: usize = 0;
+    var largest: usize = 0;
+    var columns: usize = 0;
+    var x = at[0] + reach[0];
+    while (x <= at[0] + reach[2]) : (x += 1) {
+        var low: ?i32 = null;
+        var y = at[1] + @min(reach[3], fir_below);
+        while (y >= at[1] + reach[1]) : (y -= 1) {
+            if (units.drawn(units.rgb(frames[2], x, y))) {
+                low = y;
+                break;
+            }
+        }
+        var row = (low orelse continue) + 1;
+        var lit: usize = 0;
+        var met = false;
+        while (row <= at[1] + reach[3]) : (row += 1) {
+            if (units.inInterface(row)) break;
+            if (isShadow(frames, x, row)) {
+                met = true;
+                break;
+            }
+            lit += 1;
+        }
+        if (!met) continue;
+        sum += lit;
+        largest = @max(largest, lit);
+        columns += 1;
+    }
+    return .{ .mean = if (columns == 0) 0 else @as(f64, @floatFromInt(sum)) / @as(f64, @floatFromInt(columns)), .largest = largest, .columns = columns };
 }
 
 /// How many pixels of an object's shadow at step k (`frames`, the object at
@@ -678,7 +924,7 @@ fn writeMod(io: std.Io, allocator: std.mem.Allocator, data: []const u8, map_name
     var items: std.ArrayList(u8) = .empty;
     try items.appendSlice(allocator, "<Objects>");
     for (objects, 1..) |object, link| {
-        const at = ringPoint(object.ring, object.eighth);
+        const at = if (object.screen) |s| screenPoint(s) else ringPoint(object.ring, object.eighth);
         // Units face along the ring, as in camera-turn-units-game-reads-it;
         // a squad's FrameIndex is its formation (0), a unit's and a static
         // object's unused.
@@ -699,6 +945,15 @@ fn ringPoint(radius: f64, eighth: u32) [2]f64 {
     const middle = @as(f64, @floatFromInt(look[0])) * ai_per_world;
     const angle = @as(f64, @floatFromInt(eighth)) * std.math.pi / 4.0;
     return .{ middle + radius * @cos(angle), middle + radius * @sin(angle) };
+}
+
+/// The AI point the 2003 camera shows at a screen offset from the middle
+/// (`screenOf` the other way).
+fn screenPoint(offset: [2]i32) [2]f64 {
+    const middle = @as(f64, @floatFromInt(look[0])) * ai_per_world;
+    const x: f64 = @floatFromInt(offset[0]);
+    const y: f64 = @floatFromInt(offset[1]);
+    return .{ middle + x + 2 * y, middle + x - 2 * y };
 }
 
 /// Where the 2003 camera puts a ring point at step 0 (AI x half a pixel right

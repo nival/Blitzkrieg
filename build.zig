@@ -3625,7 +3625,7 @@ pub fn build(b: *std.Build) void {
     if (target.result.abi == .msvc) {
         addMsvcLibraryPaths(b, sun_game_module, toolchain);
     }
-    const sun_game_tests = b.addTest(.{ .root_module = sun_game_module, .filters = &.{ "a quarter turn takes the ring onto itself", "the sun stays in the world", "a turned shadow reaches", "a bush's shadow under a turned light" } });
+    const sun_game_tests = b.addTest(.{ .root_module = sun_game_module, .filters = &.{ "a quarter turn takes the ring onto itself", "the sun stays in the world", "a turned shadow reaches", "a bush's shadow under a turned light", "a fir stands on its ground point", "a container behind a winter tree" } });
     const sun_game_run = b.addRunArtifact(sun_game_tests);
     sun_game_run.setCwd(b.path("."));
     sun_game_run.setEnvironmentVariable("BK_VIEWS_GAME", rootPath(b, b.fmt("{s}/{s}", .{ stage_root, stage_game_name })));
