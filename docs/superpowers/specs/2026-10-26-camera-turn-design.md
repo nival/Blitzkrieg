@@ -3069,3 +3069,104 @@ shouldn't be there" and "the crowscare should be more recognizable".
   worktree, and CI does not run them): the scarecrows' folders were laid by the same `bk-views kit` command by hand
   over the turns of the scratch mod. The Map Editor and Resource Editor tiers and the camera turn Game tiers were
   not run here; macOS and Linux are CI's.
+
+## Small props stand as models (2026-12-08)
+
+The audit by measure of 2026-12-07 (catalogue rows 9, 14, 15) listed 211 simple objects (209 summer and 109 winter
+states, 5044 placements on the shipped maps) whose turned views were still the one 2003 picture projected on a body:
+"The logs behind look a little unnatural" (`Debris07` on `USSR/Finland/intro_ussr.bzm`), a factory fence whose
+shadowed side went near black, crates that came out greener in winter, fences and a sandbox with less snow than their
+picture. The market stalls (2026-12-03), the sand heaps (2026-12-04) and the scarecrows (2026-12-07) had the fix
+already: a kit model with four views. This slice gives it to the kinds that are placed most.
+
+- **What stands now.** 79 more objects are kit models, and the two sand heaps (`debris/05`, `06`) get the winter
+  state they lacked: 138 of the 318 listed states, 4196 of the 5044 placements (96 of them the two scarecrows, models
+  since 2026-12-07). They are, under `tools/zig/fixtures/bk-views/kit-objects/SimpleObjects`: `common/summer` barrel
+  01, 02; antitank 01 to 04; logs 01 to 08; debris 02, 03, 07, 08, 09; railroadbarrier 01, 02; semaphore 01; box 00;
+  watchbox 02; wirefence 03, 04; rick, roadpost, sheaf. `ussr/summer` metalbarrel 01 to 10; villagefence 03, 04, 06,
+  08, 10 to 13; bench 01 to 04; container 28, 30, 32; factoryfence 05; posterpedestal 01, 02; toilet 02; kennel, well,
+  sandbox 01. `europe/summer` e_fence_bush 01 to 06; e_gravestone 01 to 10; e_milestone 01, 02. `index.json` holds 134
+  objects (55 before). As for a stall, the model is the picture at camera step 0 too.
+- **How a model is made** (outside the repo, by program; the maintainer's folder `audit_fix_20261208/props`, its
+  README has the steps). One generator a family: `drum`, `cask` and `turned` for round things, `posts` and `hedgehog`
+  for sticks, `parts` for things built of pieces (box, slab, gable, bar, raft of logs, run of fence boards, lathe,
+  cone, blob, stone, grille, wire box), `dumped` for a model made elsewhere (the sand heaps). A family reads its
+  measures off the 2003 picture and moves them until the outline at step 0 agrees with the picture's, pixel on pixel
+  as a kit building's does. Each part's colour is a number read off the picture where the part shows, set so that the
+  part renders as the picture's pixels under the kit's light; no pixel of a 2003 picture is on a model. The light is
+  the kit's, fixed in the world, with the ground's light of 2026-12-07 (`ground_bounce`). Fences keep their one cast
+  shadow: the fences of `Data/Fences` and the engine are untouched; the village fence pieces here are simple objects.
+- **Winter.** A state `1w` is made where the 2003 folder has a winter picture (57 of the 81). Snow is the ground's
+  snow tone with the snow tiles' grain, laid on the faces that look up until step 0 shows the share of snow the 2003
+  winter picture has on the body; where too few faces look up (posts, rails) steeper faces take snow too. The bare
+  parts' winter tone is found by rendering and comparing with the winter picture's bare pixels. The drift the 2003
+  winter pictures paint on the ground at the foot is not modelled: ground stays out of the Game's views, the map's
+  own snow lies there.
+- **`bk-views kit`** needed no change: the states `1` and `1w` of an object were read already. The views were laid
+  over a scratch copy of the mod by the branch's `bk-views kit` (81 objects laid, none failed).
+- **Measured** (the audit's own scripts `pack_measure.py` and `analyze_a.py`, copied and run over the scratch mod;
+  before is the audit's table of 2026-12-07; the states that are models now, 140 measured, 57 of them winter):
+
+  | measure, line | before | after |
+  |---|---|---|
+  | projected states of the list | 318 | 180 |
+  | `dark_pixels_share` over 0.1 | 62 | 8 |
+  | `dark_shadowed_side` under -15 | 17 | 4 |
+  | `winter_less_snow` under -0.1 | 54 | 29 |
+  | `winter_more_green` over 0.03 | 23 | 28 |
+  | `smaller_area` under 0.7 | 38 | 44 |
+  | `far_pieces` over 0.02 | 11 | 11 |
+
+  The named cases: factoryfence 05 winter, shadowed side -25.1 to 3.0 and near-black share 0.142 to 0; box 00
+  near-black share 0.413 to under the picture's, area 0.10 to 0.88; railroadbarrier 01 far pieces 0.064 to none,
+  area 0.51 to 0.79; container 28 winter greener by 0.36 to 0.16; sandbox 01 winter snow -0.32 to -0.12; debris 05
+  winter snow -0.35 to -0.17; villagefence 11 winter snow -0.32 to -0.18; semaphore 01 winter snow -0.33 to -0.07,
+  near-black share 0.227 to 0; antitank 02 winter snow -0.24 to 0.10, area 0.45 to 0.41; logs 02 winter near-black
+  share 0.241 to 0, shadowed side -26 to -4.
+- **Where the measures do not improve, and why.** `smaller_area` and `far_pieces` compare a turned view with the 2003
+  picture's area and pieces. For a model that is the truth of a thin thing: a run of fence boards seen along its run
+  is a line (villagefence 04 and 08: 0.05 of the picture's area at steps 1 and 3; the projection had 0.24), a log or
+  a bench seen end on is short, two logs lying apart are two pieces (logs 01, 02, 05, 06: 0.5). In winter the picture
+  also counts its drift, which no view has. So these two measures cannot judge these models; the counts are given
+  as they are. `winter_less_snow` stays past its line for 29 states, mostly by the drift and by logs and fences, whose
+  2003 snow lies on faces the model has too few of at a turned step. `winter_more_green` rose: the measure counts
+  olive pixels, and the village fences (03, 04, 06, 08) and the green barrels show their olive boards and staves
+  broad on at the turned steps where the picture shows them thin or snowed. Debris 07 (the logs of the review) is
+  two mats of logs now and measures worse than its projection on three counts (area 0.80 to 0.48, near-black share
+  0.003 to 0.17, shadowed side -0.5 to -15.9): its logs are round and cast shade on each other, the projection was a
+  lit flat sheet. Barrel 02 (a tub) and the sandbox turn their shadowed side to the camera (-28 and -26): the light is
+  fixed in the world.
+- **Plainer than the 2003 picture.** The pieced models (well, toilet, kennel, watch box, benches, debris 07 to 09)
+  are plain boxes, boards and logs in the picture's tones; the picture's drawn detail (nails, cracks, a bucket's
+  rope) is not there. The sandbox has no sand spilled round it (ground). Step 0 outline agreement is 0.72 to 0.99
+  in summer for most; lower for things one pixel thin (wire fences 0.39 and 0.35, box 00 0.43, village fences 04, 06
+  and 08 about 0.5), where half a pixel's shift counts on both sides.
+- **Not modelled: stay projections** (130 objects, 944 placements, 96 of them the scarecrows that are models): USSR
+  containers other than 28, 30, 32 (29 objects, 260 placed: tarpaulins and mixed loads), debris 01 and 04 (103; a
+  model of 01 was made and dropped, a striped dome, the look refused for the heaps), e_francefence 01 to 04 (81,
+  rough stone walls), wickerfence 05 to 07 (55), railroadswitch (38), box 01 to 04 (36), watchbox 01, 03, 04 (29),
+  a_ruins_01 (29), ukrainewell (25), factoryfence 06 to 08 (25), woodpier (24), swing (22), factoryfencewire (21),
+  nestlingbox (19; a model of 02 was made and dropped for its poor shape), fence_sandbag (16), column clocks and
+  signs (27), semaphore 02 (13), the market counters not yet made (18), shellbox (4), villagefence 09 (3),
+  conduitbarrel (0). Reason for all: each needs a generator of its own (draped cloth, rubble, rough stone, wicker,
+  lattice) for few placements; they were not started.
+- **The audit's `game_lost` finding** (`A_Counter01_01`, `Tutorial/tutorial5.bzm`, camera 800x7250, step 1) is no
+  fault: the stall stands at the right edge of the screen (its expected centre at x 1034 of 1024, 0.15 of it in
+  sight) behind a gun and palms, and is drawn at all four steps in the audit's own shots.
+- **Seen in the Game** (Windows x64 debug, the main checkout's Game; before with the installed mod, after with a
+  scratch copy that holds the new folders; three places a map at the four camera steps, 24 shots a map and mod,
+  measured by the audit's `game_measure.py` and `tour_measure.py`): `USSR/Finland/intro_ussr` and `USSR/Moscow/Tula`
+  (winter), `Allies/Normandy/Overlord` and `German/Africa/tunis` (summer). The agreement of the shot with the view
+  the mod holds (ncc, mean over the modelled props in sight) at the turned steps 1, 2, 3: intro_ussr 0.85, 0.85, 0.88
+  to 0.91, 0.89, 0.91 (35 placements, 16 kinds); Tula 0.42, 0.44, 0.45 to 0.82, 0.82, 0.81 (34 to 42 placements, up
+  to 22 kinds); Overlord 0.52, 0.51, 0.54 to 0.91, 0.79, 0.83 (24 to 31, up to 16 kinds); tunis 0.48, 0.55, 0.59 to
+  0.78, 0.82, 0.84 (24 or 25, 13 kinds). The factory fence at camera 4995x2581 of intro_ussr: lightness of its pixels
+  at steps 0 to 3 from 24.8, 30.4, 12.4, 13.7 to 32.4, 32.4, 30.8, 30.7. The railway barrier there: 11.8, 11.2, 11.2 at
+  the turned steps to 27.3, 27.1, 32.6. The logs (debris 07): 37.6 and 36.2 to 38.1 and 35.6, seen at steps 0, 1 and
+  3. Review PDF: `D:/bk-v2/reviews/props_kit_models_2026-12-08.pdf` (81 sheets).
+- **Not done, not looked at.** `USSR/Kursk/Kursk` (USSR summer) ran past 20 minutes in the before tour and was left
+  out. Only the first turn of the sun was shot. 48 of the 81 kinds stand at the tours' places; the others were seen
+  in their views only. `zig build kit-objects` ran in the worktree with the twelve barrels only (exit 0); the rest was
+  laid with the same `bk-views kit` command by hand. The tier `camera-turn-sun-game-reads-it`, the other camera turn
+  tiers, the Map Editor and Resource Editor tiers were not run (no code changed); the props in the Map Editor were not
+  looked at; macOS and Linux are CI's.
