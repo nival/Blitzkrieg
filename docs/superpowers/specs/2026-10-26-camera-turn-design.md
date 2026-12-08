@@ -2821,8 +2821,9 @@ and `wravines_2026-12-05.pdf`).
   12 and 34 are rock faces, 13 and 35 dark earth walls, 27 a small bank, 42 a long face along a plateau; 28 carries
   dark specks on its top; 01 is a patch of yellow and black grains and Big 04 a thin white outline with a strip of
   sand, the two weakest. Big 01 and Big 06 have stray flecks beside the face.
-- **Not looked at:** the maintainer's judgement of the twelve (the review sheets above are from mocks, not the Game);
-  the winter top as the model's own snow (`D:/bk-v2/wravines/export_twin`) in the Game; damaged or burning ground on
+- **Judged.** The maintainer on 2026-12-06, with both rounds merged and the sheets with them: "Ravines are good,
+  approved." The twelve are approved looks and are kept as they are.
+- **Not looked at:** the winter top as the model's own snow (`D:/bk-v2/wravines/export_twin`) in the Game; damaged or burning ground on
   a bank; the Map Editor's view of a standing ravine; every other map than the three toured; a turned sun; macOS and
   Linux (the workflow does not lay the views mod, so CI shows nothing of this).
 
@@ -2887,7 +2888,10 @@ Review sheets from the Game: `D:/bk-v2/reviews/ravines_new_game_2026-12-06.pdf`.
 - **A trap found on the way.** One Kursk tour ended after 499 s with "load of value 48, which is not valid for type
   'bool'" in `CStandartSmoothMechPath::IsFinished` (the debug Game; the log is `crash-kursk-nr-pathunit.log`). The
   constructor leaves the field unset; its own fix is pull request 25, not part of this change.
-- **Not looked at:** the maintainer's judgement of the eight; further draws for 02 and 32; the eight on other maps
+- **Judged.** The maintainer on 2026-12-06: "Ravines are good, approved." No kind was named and nothing was asked
+  to change: the eight are approved looks, the weak ones among them, and are kept as they are. That 02 and 32 stay
+  flat was on the sheets with its reason and drew no objection.
+- **Not looked at:** further draws for 02 and 32; the eight on other maps
   than the three toured; winter Big 03 with its own snow top (`D:/bk-v2/wravines/export_new_twin`) in the Game;
   damaged or burning ground on a bank; the Map Editor's view; a turned sun; macOS and Linux (the workflow does not
   lay the views mod, so CI shows nothing of this).
