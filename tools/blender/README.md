@@ -194,6 +194,13 @@ rocks a 2003 map already has: the editor gives each object the map holds without
 To take a new export: replace the folders under `tools/zig/fixtures/bk-views/kit-objects/` (and `index.json`), run `zig build
 kit-objects`, and look at a map that holds the rocks (`tutorial\tutorial5.bzm`) at the four camera steps.
 
+The same folder holds the small simple objects that stand as models (`SimpleObjects/...`: market stalls, sand heaps, scarecrows,
+and since 2026-12-08 barrels, tank traps, logs, fences, benches, crates, hedges, gravestones and more; spec: "Small props stand
+as models"). Such an object has the state `1` and, where its 2003 folder has a winter picture, the state `1w`; `zig build
+kit-objects` lays its views over the turns `side` drew, and the model is the picture at camera step 0 too. They are made outside
+the repo by program from measures read off the 2003 picture (the maintainer's folder `audit_fix_20261208/props`; its README has
+the steps).
+
 ## Repainted 2003 packs
 
 Two faults are mended in the 2003 pictures themselves, by program (spec: "A snowed fir, a bridge without its bank, two scarecrows"):
