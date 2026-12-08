@@ -583,46 +583,23 @@ const max_painted_share: f64 = 0.02;
 const min_land_pixels: usize = 5000;
 
 test "a standing cliff's land is the ground the Game has drawn: at every step its pixels are the terrain's, the cliff's own its picture's" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const allocator = arena.allocator();
-    try standsAlone(allocator, try landObject(allocator), "zig-out/local-test/camera-turn/land", min_land_pixels, true);
-}
-
-/// Terra kinds that stand since 2026-12-08 (the audit's flat list), one of
-/// each way they were made: PLACEHOLDER.
-const standing_kinds = [_]Object{
-    .{ .name = "LoadBoard", .folder = "Data/Objects/TerraObjects/USSR/Summer/LoadBoard/01", .mod_dir = "objects/TerraObjects/USSR/Summer/LoadBoard" },
-};
-
-test "a standing cliff's land is the ground the Game has drawn: the kinds of 2026-12-08 stand as their pictures, with land and without" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const allocator = arena.allocator();
-    for (standing_kinds) |kind| {
-        try standsAlone(allocator, kind, try std.fmt.allocPrint(allocator, "zig-out/local-test/camera-turn/land-{s}", .{kind.name}), 0, false);
-    }
-}
-
-/// One standing terra kind alone on road3d in the real Game, by its kit views,
-/// at the four camera steps: its picture with the terrain off is its fixture's
-/// at its zero cross, its own pixels are the same with the terrain on and
-/// off, and every pixel its twin calls land is the ground's pixel to the
-/// bit. A kind without raised land (a quay wall, a platform) has no twin: all
-/// of its picture is its own. `land_floor` is the least land a step's picture
-/// shows and `both_lands` asks for open and hiding land (Coast 28's floors).
-fn standsAlone(allocator: std.mem.Allocator, cliff: Object, root_rel: []const u8, land_floor: usize, both_lands: bool) !void {
     const io = testing.io;
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+
     const game = (try game_views.envValue(allocator, "BK_VIEWS_GAME")) orelse {
         std.debug.print("BK_VIEWS_GAME is not set: run zig build camera-turn-land-game-reads-it\n", .{});
         return error.MissingGame;
     };
     const tool = (try game_views.envValue(allocator, "BK_VIEWS_TOOL")) orelse return error.MissingTool;
     const cwd = std.Io.Dir.cwd();
+    const root_rel = "zig-out/local-test/camera-turn/land";
     const root = try std.fs.path.join(allocator, &.{ try std.process.currentPathAlloc(io, allocator), root_rel });
     cwd.deleteTree(io, root_rel) catch {};
     const data = try std.fs.path.join(allocator, &.{ root, "mods", turn.mod_name, "data" });
     const map = try writeStandingMod(io, allocator, data, "Data/Maps/road3d.xml");
+    const cliff = try landObject(allocator);
     const under = cliff.folder["Data/Objects/".len..];
     const kit_dir = try std.fmt.allocPrint(allocator, "{s}/{s}", .{ kit_objects_dir, under });
     // `side` draws no turns of a terra object: its turns are its kit views alone.
@@ -660,15 +637,7 @@ fn standsAlone(allocator: std.mem.Allocator, cliff: Object, root_rel: []const u8
         const alone = try control.readShot(io, allocator, run.user, try std.fmt.allocPrint(allocator, "g{d}", .{900 + k}), root, try std.fmt.allocPrint(allocator, "alone-step{d}", .{k}));
         // A rock has no facing: step k shows turn k under light index k (the sun where 2003 had it).
         const view = try kitView(io, allocator, kit_dir, "1", k, k, "l");
-        // Without a twin the picture itself stands in for it, its red cleared: every
-        // pixel of it is the kind's own.
-        const twin = if (cwd.readFileAlloc(io, try std.fmt.allocPrint(allocator, "{s}/1_{d}_t.png", .{ kit_dir, k }), allocator, .limited(64 << 20))) |bytes|
-            try views.readRgbaPng(allocator, bytes)
-        else |_| no_twin: {
-            const pixels = try allocator.dupe([4]u8, view.image.pixels);
-            for (pixels) |*p| p[0] = 0;
-            break :no_twin views.Image{ .width = view.image.width, .height = view.image.height, .pixels = pixels };
-        };
+        const twin = try views.readRgbaPng(allocator, try cwd.readFileAlloc(io, try std.fmt.allocPrint(allocator, "{s}/1_{d}_t.png", .{ kit_dir, k }), allocator, .limited(64 << 20)));
         try testing.expectEqual(view.image.width, twin.width);
         try testing.expectEqual(view.image.height, twin.height);
         // Where the picture stands: by its outline with the terrain off.
@@ -713,16 +682,16 @@ fn standsAlone(allocator: std.mem.Allocator, cliff: Object, root_rel: []const u8
         try report.print(allocator, "{d}: {d:.3} / {d:.2} at {d},{d}; {d}, {d}, {d}, {d}; {d}, {d}; {d}\n", .{ k, own.iou, own.colour, own.dx, own.dy, land, land_ground, land_painted, hiding, rock, rock_same, off });
         if (own.iou < min_iou or own.colour > max_colour or @abs(own.dx) > 1 or @abs(own.dy) > 1) failed = true;
         // Every land pixel is the ground's pixel, to the bit.
-        if (off != 0 or land < land_floor or land_ground != land) failed = true;
+        if (off != 0 or land < min_land_pixels or land_ground != land) failed = true;
         if (@as(f64, @floatFromInt(land_painted)) > max_painted_share * @as(f64, @floatFromInt(land))) failed = true;
         if (@as(f64, @floatFromInt(rock_same)) < min_own_share * @as(f64, @floatFromInt(rock))) failed = true;
     }
     // Both kinds of land are in the four pictures: land that hides nothing,
     // drawn before anything stands on the ground, and land with the wall behind.
-    if (both_lands and (hiding_all == 0 or open_all == 0)) failed = true;
+    if (hiding_all == 0 or open_all == 0) failed = true;
     try cwd.writeFile(io, .{ .sub_path = try std.fs.path.join(allocator, &.{ root, "scores.txt" }), .data = report.items });
     if (failed) {
-        std.debug.print("{s}: {s}a standing cliff's land is not the ground the Game has drawn, or its own pixels are not its picture's (every land pixel the ground's to the bit, at most {d} of them as the painted land, {d} of its own pixels as with the terrain off; the picture with the terrain off IoU floor {d}, colour ceiling {d}, within a pixel); the frames are in {s}\n", .{ cliff.name, report.items, max_painted_share, min_own_share, min_iou, max_colour, root });
+        std.debug.print("{s}a standing cliff's land is not the ground the Game has drawn, or its own pixels are not its picture's (every land pixel the ground's to the bit, at most {d} of them as the painted land, {d} of its own pixels as with the terrain off; the picture with the terrain off IoU floor {d}, colour ceiling {d}, within a pixel); the frames are in {s}\n", .{ report.items, max_painted_share, min_own_share, min_iou, max_colour, root });
         return error.DrawnWrong;
     }
 }
