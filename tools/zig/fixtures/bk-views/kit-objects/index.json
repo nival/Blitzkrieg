@@ -193,29 +193,5 @@
 },
 {
 "path": "TerraObjects/Europe/Summer/E_Bank_3/05"
-},
-{
-"path": "TerraObjects/USSR/Summer/LoadBoard/01"
-},
-{
-"path": "TerraObjects/USSR/Summer/LoadBoard/02"
-},
-{
-"path": "TerraObjects/USSR/Summer/RailwayStationPlatform/01"
-},
-{
-"path": "TerraObjects/USSR/Summer/RailwayStationPlatform/02"
-},
-{
-"path": "TerraObjects/USSR/Winter/LoadBoard/01"
-},
-{
-"path": "TerraObjects/USSR/Winter/LoadBoard/02"
-},
-{
-"path": "TerraObjects/USSR/Winter/RailwayStationPlatform/01"
-},
-{
-"path": "TerraObjects/USSR/Winter/RailwayStationPlatform/02"
 }
 ]
