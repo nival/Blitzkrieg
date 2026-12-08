@@ -163,5 +163,47 @@
 },
 {
 "path": "TerraObjects/Common/Winter/Ravine/Big/06"
+},
+{
+"path": "TerraObjects/Europe/Summer/E_Bank_1/01"
+},
+{
+"path": "TerraObjects/Europe/Summer/E_Bank_1/02"
+},
+{
+"path": "TerraObjects/Europe/Summer/E_Bank_1/03"
+},
+{
+"path": "TerraObjects/Europe/Summer/E_Bank_1/05"
+},
+{
+"path": "TerraObjects/Europe/Summer/E_Bank_2/02"
+},
+{
+"path": "TerraObjects/Europe/Summer/E_Bank_2/03"
+},
+{
+"path": "TerraObjects/USSR/Summer/LoadBoard/01"
+},
+{
+"path": "TerraObjects/USSR/Summer/LoadBoard/02"
+},
+{
+"path": "TerraObjects/USSR/Summer/RailwayStationPlatform/01"
+},
+{
+"path": "TerraObjects/USSR/Summer/RailwayStationPlatform/02"
+},
+{
+"path": "TerraObjects/USSR/Winter/LoadBoard/01"
+},
+{
+"path": "TerraObjects/USSR/Winter/LoadBoard/02"
+},
+{
+"path": "TerraObjects/USSR/Winter/RailwayStationPlatform/01"
+},
+{
+"path": "TerraObjects/USSR/Winter/RailwayStationPlatform/02"
 }
 ]

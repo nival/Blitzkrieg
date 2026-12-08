@@ -556,7 +556,8 @@ const kit_objects_dir = "tools/zig/fixtures/bk-views/kit-objects";
 /// object BK_LAND_OBJECT names as `<objects.xml name>;<its path under
 /// Data/Objects>` (`Ravine12;TerraObjects/Common/Summer/Ravine/12`), so every
 /// kind that stands can be held against the same measure. The floors stay
-/// Coast 28's: a small kind fails the land's floor with its numbers written.
+/// Coast 28's: a small kind fails the land's floor with its numbers written,
+/// unless the run names the kind's own floor in BK_LAND_FLOOR (pixels a turn).
 fn landObject(allocator: std.mem.Allocator) !Object {
     const value = (try game_views.envValue(allocator, "BK_LAND_OBJECT")) orelse return land_cliff;
     const split = std.mem.indexOfScalar(u8, value, ';') orelse return error.BadLandObject;
@@ -593,6 +594,9 @@ test "a standing cliff's land is the ground the Game has drawn: at every step it
         return error.MissingGame;
     };
     const tool = (try game_views.envValue(allocator, "BK_VIEWS_TOOL")) orelse return error.MissingTool;
+    // A run by hand of a small kind (a piece of quay wall shows 1200 to 2300
+    // pixels of land) names its own floor; the tier's is Coast 28's.
+    const land_floor: usize = if (try game_views.envValue(allocator, "BK_LAND_FLOOR")) |v| try std.fmt.parseInt(usize, v, 10) else min_land_pixels;
     const cwd = std.Io.Dir.cwd();
     const root_rel = "zig-out/local-test/camera-turn/land";
     const root = try std.fs.path.join(allocator, &.{ try std.process.currentPathAlloc(io, allocator), root_rel });
@@ -682,7 +686,7 @@ test "a standing cliff's land is the ground the Game has drawn: at every step it
         try report.print(allocator, "{d}: {d:.3} / {d:.2} at {d},{d}; {d}, {d}, {d}, {d}; {d}, {d}; {d}\n", .{ k, own.iou, own.colour, own.dx, own.dy, land, land_ground, land_painted, hiding, rock, rock_same, off });
         if (own.iou < min_iou or own.colour > max_colour or @abs(own.dx) > 1 or @abs(own.dy) > 1) failed = true;
         // Every land pixel is the ground's pixel, to the bit.
-        if (off != 0 or land < min_land_pixels or land_ground != land) failed = true;
+        if (off != 0 or land < land_floor or land_ground != land) failed = true;
         if (@as(f64, @floatFromInt(land_painted)) > max_painted_share * @as(f64, @floatFromInt(land))) failed = true;
         if (@as(f64, @floatFromInt(rock_same)) < min_own_share * @as(f64, @floatFromInt(rock))) failed = true;
     }
