@@ -3170,3 +3170,55 @@ already: a kit model with four views. This slice gives it to the kinds that are 
   laid with the same `bk-views kit` command by hand. The tier `camera-turn-sun-game-reads-it`, the other camera turn
   tiers, the Map Editor and Resource Editor tiers were not run (no code changed); the props in the Map Editor were not
   looked at; macOS and Linux are CI's.
+
+## Damaged and destroyed states cut again from the present intact model (2026-12-09)
+
+The audit of 2026-12-07 (row 11, `state_same_roof`) found that a building that is hit turns into another building:
+the damaged (state 2) and destroyed (state 3) kit model of most pages was cut from an earlier model of the page, not
+from the intact model the page shows today. Page 59 was done by hand on 2026-12-04; this is the same for every page.
+
+- **What was done.** States 2 and 3 of 115 pages (every page with a damaged state under 0.10 of the measure, and the
+  ruin of each) are cut again from the page's present kit model by one resumable batch
+  (`D:/bk-v2/audit_fix_20261208/states/states_batch.py`, its README names every script): the stage's generator on the
+  kit model, the finishing passes of page 59, and repairs by rule found on the way. Adobe roofs keep their tone (the
+  attic floor is darkened only under a pitched roof); a seen wall of a ruin stands in pieces, not in needles; a
+  fitting as wide as the plan is not restored as a clean floor; the debris is tuned to the 2003 picture again on the
+  finished ruin; faces without a material take the inside's dark; spikes of wall and columns of rubble are set down;
+  rubble laid on the ground far behind the plan to cover the 2003 outline is taken away. Six pages have parameters
+  written by hand (134, 170, 158, 40: rust or soot read as broken timber, or a one-piece roof dropped; 38 and 70:
+  the 2003 damaged picture is the intact picture or a grey stand-in, the damaged state is the intact model). No
+  batch failure. Page 70's ruin is not cut again (grey 2003 picture). Every state is rendered in the summer light's
+  two parts (the ground's lamps, the far side's light at 0.10 of the sun), as the intact state is.
+- **The measure.** The audit's `state_same_roof` (of the intact roof's pixels, the share that keeps the intact colour
+  in the damaged view; worst of the four camera steps) over the fixtures, before against after: damaged summer states
+  under 0.10: 115 of 194 before, 2 after; median 0.075 to 0.386. The two: page 40 e_chapel_1, 0.018 (the roof is the
+  intact roof in shape and place, 0.98 of what lies on the intact surface is in its material; the 2003 damaged picture
+  shows the whole roof sooted darker, so no pixel keeps the colour) and page 141 house06, 0.097 (the 2003 damaged
+  picture shows the roof fallen in). The 79 damaged states of the other pages are unchanged. A ruin keeps no roof:
+  the measure is under 0.10 on all ruins before and after and judges nothing there. The ruins are judged from the
+  saved models instead (`check_state.py`): 114 of 115 are cut from the present kit model, and the middle of the
+  walls' plan lies within 2 units of the intact walls' on 104 of 115.
+- **Tests.** `zig build bk-views test-bk-views -j6` exit 0 on Windows x64 with main merged in. No test was added:
+  the proof is the measure over the tracked views (`measure_states.py`, run outside the repo). The Map Editor and
+  Resource Editor tiers and the camera turn Game tiers were not run here; macOS and Linux are CI's.
+- **Seen in the Game** (Windows x64 debug, the main checkout's Game; before with the installed mod, after with a
+  scratch copy that holds the new folders of the 23 kinds the tours show; the four camera steps at each place;
+  each damaged building found in the shot by its mod picture, counted where the agreement is 0.8 or more, and the
+  measure taken in the shot): `Allies/Italy/Italy` (seven places, 84 shots) under 0.10: 122 of 130 before, 23 of 126
+  after, median 0.019 to 0.231, ten kinds; `German/Kharkov43` (two places, 24 shots) 11 of 13 to 0 of 13, median
+  0.085 to 0.404, three kinds; `Tutorial/tutorial6` (four places, 48 shots) 48 of 52 to 9 of 51, median 0.062 to
+  0.285, ten kinds. By kind on Italy: E_House05_3 0.012 to 0.476, E_House12_3 0.012 to 0.217, E_FrenchShed02 0.028
+  to 0.319; on Kharkov: Barracks 0.093 to 0.434, HouseBig 0.084 to 0.193. Review PDF, one sheet a page, before
+  beside now beside the 2003 picture: `D:/bk-v2/reviews/states_cut_from_intact_2026-12-09d.pdf`.
+- **Not done, not looked at.** Ruins match the 2003 ruin picture less than before: a wall the page's camera sees
+  stands only as high as the ruin's picture is still the intact picture, so walls that stand high and broken in 2003
+  are stubs, and the rubble that covered their pixels from far behind is gone. Against the 2003 picture the ruins'
+  outline went from 0.958 to 0.928 (median), uncovered pixels from 0.3 to 3.3 per cent, and 5 of 115 ruins pass all
+  five limits of the gate where 72 did; the damaged states are as before (outline 0.963 to 0.968). Building the high
+  broken walls from the intact walls is the next step. The ruins of the three water towers (pages 20, 21, 190) are
+  the generator's alone. Single buildings in the Game stay under 0.10 where the kind's median is far over it (23 on
+  Italy, 9 on tutorial 6, for example E_House05_3 at 0.002 at one place and 0.47 at the others): not looked at one
+  by one. `check_state.py` counts structural straight lines as breaks (28 damaged states and 58 ruins over its limit)
+  and was not checked page by page. The winter states 2w and 3w are not made here: the winter package makes them
+  from these models. Ruins were looked at on contact sheets from the page's own side, not each from four sides. The
+  destroyed states were not measured in the Game by a figure of their own (the roof measure says nothing there).
