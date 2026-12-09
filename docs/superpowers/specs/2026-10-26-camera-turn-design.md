@@ -3283,3 +3283,47 @@ already: a kit model with four views. This slice gives it to the kinds that are 
   laid with the same `bk-views kit` command by hand. The tier `camera-turn-sun-game-reads-it`, the other camera turn
   tiers, the Map Editor and Resource Editor tiers were not run (no code changed); the props in the Map Editor were not
   looked at; macOS and Linux are CI's.
+
+## The 34 terra kinds with height stay flat (2026-12-09)
+
+The first sorting of the flat terra kinds (pull request 33) left 34 kinds with height that still tip over with the
+ground when the camera turns: quay walls, jetties, station platforms, six coasts and seven ravines. A second round
+built and drew them; none of them stands. This section records what was tried, so that it is not tried the same
+way again. No fixture and no code of that round is in the repository.
+
+- **Quay walls.** Ten pieces (`TerraObjects/Europe/Summer/E_Bank_1` 01 to 05, `E_Bank_2` 01 to 04, `E_Bank_3` 05)
+  stood as kit models built by program, each passed the land test alone in the Game, and were taken out for three
+  faults the flat pieces do not have:
+  1. *Camera step 0 changes.* A terra object whose turns the data holds stands at every step
+     (`CMOObject::bStands`): at step 0 too it is drawn as an object with a depth, not as ground. With the 2003
+     picture's own pixels as the view at step 0, the picture's soft reflection was still the model's dither, the
+     outline gained a rim, and a piece covered part of a bush a flat piece lies under (Berlin, the first review's
+     sheet). Arnheim, two places without
+     moving water: 10,287 and 12,979 of 786,432 pixels differ from main's step 0. With the model's own view at step 0
+     the 2003 stone and the stairs were lost as well (no model met the kit's aims: outline 0.905 to 0.954, near 7.9
+     to 16.1, wrong 2.4 to 16.0 %).
+  2. *A band of the map's own ground shows.* The 2003 picture lies over a strip of grass and mud between the paving
+     and the water. A standing wall covers another part of the screen at the turned steps than the tipped picture
+     did, and its land shows the Game's ground at the same pixel: the strip, not the paving behind it.
+  3. *Mixed rows.* Over the ten maps that hold quay pieces there are 60 rows (486 pieces). With the ten kinds
+     standing, 17 rows were all standing, 24 all flat and 19 mixed (218 pieces, 134 of them standing): a standing
+     piece beside a tipped picture. The kinds that stay flat in those rows: `E_Bank_3` 01 02 04, `E_Bank_4` 01 03 04
+     05, `E_Bank_2/05` and the four jetties. No subset of the ten is free of them: every one of the ten shares a row
+     with a flat kind on some map (`rows.py` of the round's package).
+- **What a next try needs, all three together.** The engine drawing a standing terra kind as its 2003 flat picture at
+  camera step 0 (a flag a kind, since rocks stand at step 0 on purpose); land that shows the ground behind the strip
+  instead of the ground at the same pixel, or a model whose turned views cover what the tipped picture covered; and
+  every kind of a row built, which means twelve more kinds: `E_Bank_2/05` (tried, wrong 21 %), `E_Bank_3/01` (tried,
+  outline 0.63), `E_Bank_3` 02 04, `E_Bank_4` 01 03 04 05 and the four jetties (only fitted). `E_Bank_3/03` (tried,
+  outline 0.776, needs a model in levels) shares no row with the ten.
+- **Station platforms and load boards** (`TerraObjects/USSR/Summer` and `Winter`, `RailwayStationPlatform` and
+  `LoadBoard` 01 02) were built as low slabs and met the kit's aims (outline 0.994 to 0.998, near 5.3 to 8.6, wrong
+  0.6 to 5.9 %). In the Game they were drawn over what stands on them at every camera step: the benches and sheds on
+  a winter platform (Lost Victory), the factory halls on the load boards (Patton's Strike). They are ground that
+  things stand on and stay flat by their nature.
+- **Coasts 08 09 20 21 22 26 and ravines 04 05 10 15 24 32 41** were drawn with TRELLIS.2 (the coasts but 22 and 26
+  on two seeds, ravines 32 and 41 on two entries). By the placing's overlap (limit about 0.62) or by the look at
+  three times the size none came through. Closed for now; not to be drawn again the same way.
+- **Proof that this branch changes no view.** Its difference from main is this section alone. Review PDF with the
+  attempts' pictures and figures: `D:/bk-v2/reviews/terra2_stand_2026-12-09b.pdf`; the list of the 34 with every
+  figure: `D:/bk-v2/audit_fix_20261208/terra2/status.csv`.
