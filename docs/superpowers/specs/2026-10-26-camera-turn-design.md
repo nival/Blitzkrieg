@@ -3283,3 +3283,59 @@ already: a kit model with four views. This slice gives it to the kinds that are 
   laid with the same `bk-views kit` command by hand. The tier `camera-turn-sun-game-reads-it`, the other camera turn
   tiers, the Map Editor and Resource Editor tiers were not run (no code changed); the props in the Map Editor were not
   looked at; macOS and Linux are CI's.
+
+## Ten quay wall pieces stand (2026-12-09)
+
+The first sorting of the flat terra kinds (pull request 33) left 34 kinds with height that still tip over with the
+ground when the camera turns: quay walls, jetties, station platforms, six coasts and seven ravines. This round makes
+10 of them stand (245 of the 766 placements by that list); 24 stay flat, each with its reason and figures.
+
+- **Quay walls (ten kinds).** `TerraObjects/Europe/Summer/E_Bank_1` 01 to 05, `E_Bank_2` 01 to 04 and `E_Bank_3` 05
+  are kit models built by program: the plan is read from the 2003 picture (the top shifted down by the wall's height,
+  24 or 25 units), the wall is a closed solid with a coping and a masonry face, each part's tone fitted to the
+  picture's in six rounds. No pixel of the picture is in a texture. At camera step 0 the view's own pixels are the
+  2003 picture itself (its opaque pixels, at every light); the model gives the land, the reflection's dither under the
+  wall and the shadow there, and the whole view at steps 1 to 3. The land behind the wall is the cliffs' land (the
+  Game's own ground, twin picture red 16 and 24). For six kinds (`E_Bank_1` 01 02 03 05, `E_Bank_2` 02 03) the land is
+  kept off the water side by a rule that labels the plan's edges as water side, land side and cut ends; for the other
+  four that rule failed its check and the land is the cliffs' one direction behind the crest.
+- **Station platforms and load boards stay flat (eight kinds).** `TerraObjects/USSR/Summer` and `Winter`,
+  `RailwayStationPlatform` 01 02 and `LoadBoard` 01 02 were built as low slabs without land and met the kit's aims
+  (outline 0.994 to 0.998, near 5.3 to 8.6, wrong 0.6 to 5.9 %). In the Game they were drawn over what stands on them
+  at every camera step: the benches and sheds on a winter platform (Lost Victory), the factory halls on the load
+  boards (Patton's Strike). They are ground that things stand on; a standing object cannot be that. Taken out again.
+- **Why step 0 is the picture.** The models' first views against the 2003 picture (the kit's measures; aims outline
+  0.98, near 14, wrong 5 %): outline 0.905 to 0.954, near 7.9 to 16.1, wrong 2.4 to 16.0 %. No wall meets the aims:
+  the mean tone is the picture's (to 8 of 255 on the three pieces measured), but the model's stone is cleaner and more
+  even than the picture's mossy, stained stone, and stairs are flat tops. With the model's view at step 0 the quays of
+  Koenigstrasse and Berlin lost that stone at the default camera, and the joint measure found 16 of 56 joints open on
+  Koenigstrasse where none was before. So the default camera keeps the 2003 picture, and the model's stone shows only
+  where the 2003 picture tipped over. `BK_STEP0=model` in the package's `export.py` gives the model's own first view
+  again. The step from 0 to 1 changes the stone's detail; that is the maintainer's to judge, the review PDF shows
+  every kind beside its picture.
+- **In the Game.** Each of the ten walls passed the land test alone (`BK_LAND_OBJECT`, with the new `BK_LAND_FLOOR` of
+  1000 pixels: a wall piece shows 1175 to 6603 pixels of land a step, under Coast 28's floor of 5000 at some steps):
+  at all four steps every land pixel is the ground's to the bit and every own pixel the picture's. The tier
+  `camera-turn-land-game-reads-it` itself (Coast 28) passed unchanged. Toured before and after at the four steps:
+  Berlin (three places), Arnheim (four), Koenigstrasse (three); Patton's Strike and Lost Victory for the slabs.
+- **Joints in a row.** Share of a joint's zone (where two neighbouring pieces' 2003 bodies touch) that is object
+  pixels, before against after. At step 0: Koenigstrasse 0 of 56 joints under 0.9 before and after, Arnheim 0 of 163
+  before and after, Berlin 8 of 30 before and 4 after. At the turned steps (where both neighbours stand):
+  Koenigstrasse 0 of 83 joint views under 0.9, Arnheim 1 of 156, Berlin 10 of 46; 13 views with the two pieces more
+  than 1 pixel apart (2, 7 and 4). 432 joint views were not measured because a neighbour lies flat (`E_Bank_2/05`,
+  `E_Bank_3` 01 to 04, `E_Bank_4`): there a standing piece meets a tipped picture, which is a visible break in the row
+  at the turned steps. Part of Berlin's low figures is the water's reflection dither inside the zone.
+- **Seen in the shots, left as it is.** Under a wall's foot the 2003 picture's soft reflection is the model's dither
+  at step 0 as well (the cliffs' way). On a paved quay the map's own ground has a band of grass and mud under the 2003
+  wall pictures; behind a standing wall's coping that band shows at the turned steps (Koenigstrasse).
+- **Stay flat, with their figures.** `E_Bank_2/05` (wrong 21 %, the round corner came out as a block), `E_Bank_3/01`
+  (outline 0.63, hollow plan), `E_Bank_3/03` (outline 0.776; its picture has steps at three heights, a model in levels
+  was not written), the four jetties (only fitted), and all thirteen natural kinds: coasts 08 09 20 21 22 26 and
+  ravines 04 05 10 15 24 32 41 were drawn with TRELLIS.2 (the coasts but 22 and 26 on two seeds, ravines 32 and 41 on
+  two entries); by the placing's overlap (limit about 0.62) or by the look at three times the size none came through.
+  The list with every figure: `D:/bk-v2/audit_fix_20261208/terra2/status.csv`.
+- **Not done, not looked at.** The walls in the Map Editor, the sun turned (`BK_SUN_TURN`), and maps other than the
+  five were not looked at. Where a map lays a quay piece on a bank without water the reflection dither lies on mud, as
+  with the cliffs. `zig build kit-objects` was not run in the worktree (the folders were laid by the same `bk-views
+  kit --own-turns` command into a scratch mod); macOS and Linux are CI's. Review PDF:
+  `D:/bk-v2/reviews/terra2_stand_2026-12-09.pdf`.
