@@ -18,16 +18,253 @@
 "path": "SimpleObjects/africa/summer/a_counter_05/03"
 },
 {
+"path": "SimpleObjects/common/summer/antitank/01"
+},
+{
+"path": "SimpleObjects/common/summer/antitank/02"
+},
+{
+"path": "SimpleObjects/common/summer/antitank/03"
+},
+{
+"path": "SimpleObjects/common/summer/antitank/04"
+},
+{
+"path": "SimpleObjects/common/summer/barrel/01"
+},
+{
+"path": "SimpleObjects/common/summer/barrel/02"
+},
+{
+"path": "SimpleObjects/common/summer/box/00"
+},
+{
+"path": "SimpleObjects/common/summer/debris/02"
+},
+{
+"path": "SimpleObjects/common/summer/debris/03"
+},
+{
 "path": "SimpleObjects/common/summer/debris/05"
 },
 {
 "path": "SimpleObjects/common/summer/debris/06"
 },
 {
+"path": "SimpleObjects/common/summer/debris/07"
+},
+{
+"path": "SimpleObjects/common/summer/debris/08"
+},
+{
+"path": "SimpleObjects/common/summer/debris/09"
+},
+{
+"path": "SimpleObjects/common/summer/logs/01"
+},
+{
+"path": "SimpleObjects/common/summer/logs/02"
+},
+{
+"path": "SimpleObjects/common/summer/logs/03"
+},
+{
+"path": "SimpleObjects/common/summer/logs/04"
+},
+{
+"path": "SimpleObjects/common/summer/logs/05"
+},
+{
+"path": "SimpleObjects/common/summer/logs/06"
+},
+{
+"path": "SimpleObjects/common/summer/logs/07"
+},
+{
+"path": "SimpleObjects/common/summer/logs/08"
+},
+{
+"path": "SimpleObjects/common/summer/railroadbarrier/01"
+},
+{
+"path": "SimpleObjects/common/summer/railroadbarrier/02"
+},
+{
+"path": "SimpleObjects/common/summer/rick"
+},
+{
+"path": "SimpleObjects/common/summer/roadpost"
+},
+{
+"path": "SimpleObjects/common/summer/semaphore/01"
+},
+{
+"path": "SimpleObjects/common/summer/sheaf"
+},
+{
+"path": "SimpleObjects/common/summer/watchbox/02"
+},
+{
+"path": "SimpleObjects/common/summer/wirefence/03"
+},
+{
+"path": "SimpleObjects/common/summer/wirefence/04"
+},
+{
+"path": "SimpleObjects/europe/summer/e_fence_bush/01"
+},
+{
+"path": "SimpleObjects/europe/summer/e_fence_bush/02"
+},
+{
+"path": "SimpleObjects/europe/summer/e_fence_bush/03"
+},
+{
+"path": "SimpleObjects/europe/summer/e_fence_bush/04"
+},
+{
+"path": "SimpleObjects/europe/summer/e_fence_bush/05"
+},
+{
+"path": "SimpleObjects/europe/summer/e_fence_bush/06"
+},
+{
+"path": "SimpleObjects/europe/summer/e_gravestone/01"
+},
+{
+"path": "SimpleObjects/europe/summer/e_gravestone/02"
+},
+{
+"path": "SimpleObjects/europe/summer/e_gravestone/03"
+},
+{
+"path": "SimpleObjects/europe/summer/e_gravestone/04"
+},
+{
+"path": "SimpleObjects/europe/summer/e_gravestone/05"
+},
+{
+"path": "SimpleObjects/europe/summer/e_gravestone/06"
+},
+{
+"path": "SimpleObjects/europe/summer/e_gravestone/07"
+},
+{
+"path": "SimpleObjects/europe/summer/e_gravestone/08"
+},
+{
+"path": "SimpleObjects/europe/summer/e_gravestone/09"
+},
+{
+"path": "SimpleObjects/europe/summer/e_gravestone/10"
+},
+{
+"path": "SimpleObjects/europe/summer/e_milestone/01"
+},
+{
+"path": "SimpleObjects/europe/summer/e_milestone/02"
+},
+{
+"path": "SimpleObjects/ussr/summer/bench/01"
+},
+{
+"path": "SimpleObjects/ussr/summer/bench/02"
+},
+{
+"path": "SimpleObjects/ussr/summer/bench/03"
+},
+{
+"path": "SimpleObjects/ussr/summer/bench/04"
+},
+{
+"path": "SimpleObjects/ussr/summer/container/28"
+},
+{
+"path": "SimpleObjects/ussr/summer/container/30"
+},
+{
+"path": "SimpleObjects/ussr/summer/container/32"
+},
+{
+"path": "SimpleObjects/ussr/summer/factoryfence/05"
+},
+{
+"path": "SimpleObjects/ussr/summer/kennel"
+},
+{
+"path": "SimpleObjects/ussr/summer/metalbarrel/01"
+},
+{
+"path": "SimpleObjects/ussr/summer/metalbarrel/02"
+},
+{
+"path": "SimpleObjects/ussr/summer/metalbarrel/03"
+},
+{
+"path": "SimpleObjects/ussr/summer/metalbarrel/04"
+},
+{
+"path": "SimpleObjects/ussr/summer/metalbarrel/05"
+},
+{
+"path": "SimpleObjects/ussr/summer/metalbarrel/06"
+},
+{
+"path": "SimpleObjects/ussr/summer/metalbarrel/07"
+},
+{
+"path": "SimpleObjects/ussr/summer/metalbarrel/08"
+},
+{
+"path": "SimpleObjects/ussr/summer/metalbarrel/09"
+},
+{
+"path": "SimpleObjects/ussr/summer/metalbarrel/10"
+},
+{
+"path": "SimpleObjects/ussr/summer/posterpedestal/01"
+},
+{
+"path": "SimpleObjects/ussr/summer/posterpedestal/02"
+},
+{
 "path": "SimpleObjects/ussr/summer/RusSyn"
 },
 {
+"path": "SimpleObjects/ussr/summer/sandbox/01"
+},
+{
+"path": "SimpleObjects/ussr/summer/toilet/02"
+},
+{
 "path": "SimpleObjects/ussr/summer/UkraineSyn"
+},
+{
+"path": "SimpleObjects/ussr/summer/villagefence/03"
+},
+{
+"path": "SimpleObjects/ussr/summer/villagefence/04"
+},
+{
+"path": "SimpleObjects/ussr/summer/villagefence/06"
+},
+{
+"path": "SimpleObjects/ussr/summer/villagefence/08"
+},
+{
+"path": "SimpleObjects/ussr/summer/villagefence/10"
+},
+{
+"path": "SimpleObjects/ussr/summer/villagefence/11"
+},
+{
+"path": "SimpleObjects/ussr/summer/villagefence/12"
+},
+{
+"path": "SimpleObjects/ussr/summer/villagefence/13"
+},
+{
+"path": "SimpleObjects/ussr/summer/well"
 },
 {
 "path": "TerraObjects/Africa/Summer/A_Mount/01"

@@ -16,6 +16,14 @@
   "suffix": "_bare"
  },
  {
+  "path": "Bridges/railwaybridge_little/01",
+  "suffix": "_bare"
+ },
+ {
+  "path": "Bridges/railwaybridge_little/02",
+  "suffix": "_bare"
+ },
+ {
   "path": "Bridges/w_asphaltbridge/01",
   "suffix": "_bare"
  },
@@ -29,6 +37,14 @@
  },
  {
   "path": "Bridges/w_asphaltbridge_special/02",
+  "suffix": "_bare"
+ },
+ {
+  "path": "Bridges/w_railwaybridge_little/01",
+  "suffix": "_bare"
+ },
+ {
+  "path": "Bridges/w_railwaybridge_little/02",
   "suffix": "_bare"
  },
  {

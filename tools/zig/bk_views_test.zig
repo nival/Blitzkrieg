@@ -1930,6 +1930,48 @@ test "a winter kit view under the light that leaves it most in the shade keeps o
     try std.testing.expect(measured >= 10 * 3 * 4);
 }
 
+test "an intact summer kit view under the light that leaves it most in the shade keeps over a third of its brightness under the lightest" {
+    // The audit of 2026-12-07 (rows 12 and 16): the turned summer views were darker than the 2003 pictures on the
+    // sides the sun does not reach, a roof slope or a far wall near black; most models have no fill lamp and a sky
+    // of 0.1. They now take the ground's light (grass 0.2, sand 0.45) and the far side's light, a tenth of the
+    // model's own sun from the side no wall of the 2003 picture looks to (tools/blender/README.md, "Summer"). The
+    // measure is the winter test's: the mean colour of the opaque pixels, the darkest light over the lightest, per
+    // turn. Before, the least of the 194 buildings was 0.232 (e_frenchshed02) and 28 of the 776 turns lay under
+    // the floor, the median 0.60; now the least is 0.391 (e_house03_2), the median 0.68. A summer view may be
+    // darker in the shade than a winter one: no snow throws the sun back.
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const root = "tools/zig/fixtures/bk-views/kit-views";
+    const index = try std.json.parseFromSliceLeaky([]const struct { page: u32, path: []const u8 }, arena, try read(arena, root ++ "/index.json"), .{});
+    const floor = 0.36;
+    var measured: usize = 0;
+    for (index) |entry| {
+        for (0..4) |turn| {
+            var darkest: f64 = std.math.inf(f64);
+            var lightest: f64 = 0;
+            for (0..4) |light| {
+                const picture = try views.readRgbaPng(arena, try read(arena, try std.fmt.allocPrint(arena, "{s}/{s}/1_{d}_l{d}.png", .{ root, entry.path, turn, light })));
+                var sum: f64 = 0;
+                var opaque_pixels: f64 = 0;
+                for (picture.pixels) |p| {
+                    if (p[3] != 255) continue;
+                    sum += @as(f64, @floatFromInt(@as(u32, p[0]) + p[1] + p[2]));
+                    opaque_pixels += 1;
+                }
+                try std.testing.expect(opaque_pixels > 0);
+                const mean = sum / opaque_pixels;
+                darkest = @min(darkest, mean);
+                lightest = @max(lightest, mean);
+            }
+            errdefer std.debug.print("{s} turn {d}: darkest light {d:.1} of lightest {d:.1}\n", .{ entry.path, turn, darkest, lightest });
+            try std.testing.expect(darkest >= floor * lightest);
+            measured += 1;
+        }
+    }
+    try std.testing.expect(measured >= 194 * 4);
+}
+
 test "repaint lays the snowed fir on its 2003 outline and cuts a bridge slab's bank, every other byte kept" {
     var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena_state.deinit();
@@ -2047,7 +2089,9 @@ test "repaint lays the snowed fir on its 2003 outline and cuts a bridge slab's b
                 kept += @intFromBool(mask.pixels[i][3] <= 127);
             }
         }
-        try std.testing.expect(exact * 1000 >= kept * 999);
+        // 0.994 with the masks of 2026-12-08 (0.999 and more with the first ones): they take the land's soft
+        // fringe too, so more blocks along the cut hold kept pixels beside cut ones and are written anew.
+        try std.testing.expect(exact * 100 >= kept * 99);
     }
     // Every fixture names a pack of its folder, and a size its atlas has.
     const Index = []const struct { path: []const u8, suffix: []const u8 };

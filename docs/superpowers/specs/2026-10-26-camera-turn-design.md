@@ -2821,8 +2821,9 @@ and `wravines_2026-12-05.pdf`).
   12 and 34 are rock faces, 13 and 35 dark earth walls, 27 a small bank, 42 a long face along a plateau; 28 carries
   dark specks on its top; 01 is a patch of yellow and black grains and Big 04 a thin white outline with a strip of
   sand, the two weakest. Big 01 and Big 06 have stray flecks beside the face.
-- **Not looked at:** the maintainer's judgement of the twelve (the review sheets above are from mocks, not the Game);
-  the winter top as the model's own snow (`D:/bk-v2/wravines/export_twin`) in the Game; damaged or burning ground on
+- **Judged.** The maintainer on 2026-12-06, with both rounds merged and the sheets with them: "Ravines are good,
+  approved." The twelve are approved looks and are kept as they are.
+- **Not looked at:** the winter top as the model's own snow (`D:/bk-v2/wravines/export_twin`) in the Game; damaged or burning ground on
   a bank; the Map Editor's view of a standing ravine; every other map than the three toured; a turned sun; macOS and
   Linux (the workflow does not lay the views mod, so CI shows nothing of this).
 
@@ -2887,7 +2888,10 @@ Review sheets from the Game: `D:/bk-v2/reviews/ravines_new_game_2026-12-06.pdf`.
 - **A trap found on the way.** One Kursk tour ended after 499 s with "load of value 48, which is not valid for type
   'bool'" in `CStandartSmoothMechPath::IsFinished` (the debug Game; the log is `crash-kursk-nr-pathunit.log`). The
   constructor leaves the field unset; its own fix is pull request 25, not part of this change.
-- **Not looked at:** the maintainer's judgement of the eight; further draws for 02 and 32; the eight on other maps
+- **Judged.** The maintainer on 2026-12-06: "Ravines are good, approved." No kind was named and nothing was asked
+  to change: the eight are approved looks, the weak ones among them, and are kept as they are. That 02 and 32 stay
+  flat was on the sheets with its reason and drew no objection.
+- **Not looked at:** further draws for 02 and 32; the eight on other maps
   than the three toured; winter Big 03 with its own snow top (`D:/bk-v2/wravines/export_new_twin`) in the Game;
   damaged or burning ground on a bank; the Map Editor's view; a turned sun; macOS and Linux (the workflow does not
   lay the views mod, so CI shows nothing of this).
@@ -3069,3 +3073,213 @@ shouldn't be there" and "the crowscare should be more recognizable".
   worktree, and CI does not run them): the scarecrows' folders were laid by the same `bk-views kit` command by hand
   over the turns of the scratch mod. The Map Editor and Resource Editor tiers and the camera turn Game tiers were
   not run here; macOS and Linux are CI's.
+  (2026-12-08: the bank behind the pier and the railway bridges' banks are cut, see "The audit's flat terra
+  objects, and the bridges' banks behind the pier".)
+
+## The audit's flat terra objects, and the bridges' banks behind the pier (2026-12-08)
+
+The audit of 2026-12-07 (rows 6, 7 and 13) listed 186 kinds of terra object, 25,692 placements, that are one flat
+2003 picture and tip over with the ground when the camera turns (`D:/bk-v2/audit_20261207/out/rank/flat_terra.csv`).
+The task: say per family which lie flat by their nature, and make the kinds with height stand the cliffs' and
+ravines' way. Scratch folder `D:/bk-v2/audit_fix_20261208/terra` (its README names every script), review PDF
+`D:/bk-v2/reviews/terra_audit_fix_2026-12-08.pdf`.
+
+- **The list after this round: no kind stands.** `flat_after.py` writes `flat_after.csv`, every kind with its reason:
+  152 kinds (24,926 placements) lie on the ground by their nature or were left flat by an earlier, recorded round;
+  34 kinds (766 placements) have height and are **not fixed**.
+- **Flat by nature** (the turned 2003 picture is the right picture, a patch turns with its ground): the patches of
+  `Common/Summer/Dirt` and `Common/Winter/Dirt` (dark, darkgrass, flower, grass, light, lightgrass, water, planking,
+  and the two kinds named `Dirt/Ravine`, which are grass tufts, a fifth of their box opaque); `Garbage`,
+  `Shell_Hole`, `Removal`, the fallen branch `Tree`, `Winter/Snow`; Africa's `A_Arid_Soil`, `A_Dirt`,
+  `A_Drift_Sand`, `A_Grass`, `A_Sand` and the pebbles of `A_Stone`; the dunes `A_Dune` (a shading over the sand,
+  median alpha 15 to 128, no outline a model could take) and the mounts `A_Mount` (left on 2026-12-06); the summer
+  ravines 17, 18, 20, 21, 22 (scattered grains) and 07, 08, 09, 23, 25, 26, 31, 36 to 40 (a low edge of earth, its
+  bare face under 20 pixels); the far side of a quay `E_Bank_4` and `E_Bank_3/02`, `/04` (only the coping shows:
+  every coarse draw one cell high, the model of 3/04 2.9 units); the loading platform `LoadBoard` (a slab, 6.6 units
+  by its model's fit), summer and winter. Left flat by earlier rounds and not opened again: coasts 04, 06, 07, 13,
+  ravine 02, the winter ravines.
+- **Tried, and why none went in.** Seven TRELLIS.2 models were drawn, placed and staged with the cliffs' scripts
+  unchanged (`terra.sh`: `land` with raised land and a twin, `plain` for a thing that stands by itself). A kit
+  object's view replaces the 2003 picture at camera step 0 too, so a model has to keep the 2003 look there.
+  Coast 17: a wall 120 units high with two mounds where the picture is a low grassy bank; all three coarse draws 12
+  to 14 cells high. Ravine 03: overlap 0.78 and 64 units, but a hole through its wall and red sticks for the
+  picture's pale branches; dropped by the look. `A_Stone/01`: overlap 0.51, under the limit of 0.62. `LoadBoard/01`:
+  overlap 0.96, went in (`1f9eb0d47`, the land tier passed in the Game with it) and came out the same day
+  (`64cf906c8`): the model loses the chequered concrete and is paler than the picture at step 0, and a slab 6.6
+  units high lies flat anyway. `E_Bank_3/04`: 2.9 units, lies flat. `E_Bank_2/02` (25 units) and `E_Jetty/03`
+  (53 units, overlap 0.97) have height, and their models lose the picture's stone: a mossy lump for crisp grey
+  masonry 91 pixels wide, plain tan for a stone landing with half its railing gone.
+- **Has height, not fixed** (34 kinds, 766 placements): the quay walls `E_Bank_1` (5 kinds), `E_Bank_2` (5),
+  `E_Bank_3` 01, 03, 05; the jetties `E_Jetty` (4); the station platforms `RailwayStationPlatform`, summer and winter
+  (4; its model's fit gives 12 units; staged, not put in, for the loading platform's reason); coasts 08, 09, 20, 21,
+  22, 26 and ravines 04, 05, 10, 15, 24 (entries ready in `D:/bk-trellis2/terra1208/in`, coarse verdicts in
+  `look/coarse_wide.json`, not drawn); ravines 32 (no solid in three coarse draws) and 41 (13 to 15 cells high).
+  The man-made kinds are small, regular masonry: they want kit models built from parts, as the houses, not a
+  TRELLIS.2 draw. The natural ones want their draws; on 2026-12-08 the graphics card, the Game lock and three
+  Blender slots were shared by four agents, and ten draws were all the day gave.
+- **In the Game.** Windows x64, the main checkout's Game with a scratch copy of the mod, `tours.ps1` with
+  `terra_tours2.json`: 18 kinds and families on four maps of four regions (German/Africa/tunis, Multiplayer/
+  pattonstrike, German/Kharkov43/Kharkov43, German/France/Ardennes40), each at the four camera steps, shot without
+  shadows and units (g3) and as the ground alone (g5). `flat_measure.py` counts the pixels within 100 pixels of the
+  object that differ between the two, steps 0 / 1 / 2 / 3: `A_Grass` 961 / 1020 / 1096 / 1157, `A_Sand` 142 / 98 /
+  175 / 55, `A_Stone` 6755 / 7058 / 6400 / 6929, `A_Drift_Sand` 4333 / 3869 / 4194 / 3986, `A_Dune/03` 1519 / 1406 /
+  2205 / 1217, `Shell_Hole` 2994 / 2999 / 4095 / 2289: a patch keeps its size as the ground turns. The count takes
+  every object in the circle, so beside houses and trees it says little (`LoadBoard/01` 21250 / 21565 / 25595 /
+  24216 under a shed, `Dirt/Light` 4849 / 13791 / 7161 / 2838 beside cypresses); the sheets of the review PDF are
+  what is to be looked at. They show the patches lying right at every step, and the quay walls (`E_Bank_1/02`,
+  `/03`, `E_Bank_3/05`), the jetties (`E_Jetty/02`, `/03`), coast 22 and ravine 03 tipped over at the turned steps:
+  the fault the audit named, still there. Multiplayer/mozhaysk (the winter families) stops 25 to 32 s into the
+  load with exit 0xC000001D, with the maintainer's own mod as with the scratch copy: not this branch's, not looked
+  into, and so no winter family was seen in the Game.
+- **Bridges: the bank behind the pier, and the railway bridges.** The cut of 2026-12-07 left the bank that lies
+  behind the pier and the land above the deck's far edge. `bridges/bank2.py` reads it from the pack itself: the
+  line slab (frame 5) is laid on the begin and end slabs (frames 2 and 8) by registration; what a slab holds outside
+  the laid line slab (grown by 2) and outside the deck's strip is land, in pieces of 40 pixels and more, with a soft
+  fringe of 2; in the strip beyond the laid slab a pixel is land where the line slab shows no like colour (within
+  60) along the same line. A slab is cut where the laid slab fits (0.4 and more) or where the damaged pack agrees
+  with the intact one within 2 pixels; the destroyed pack (3) is never cut. The masks are or'd with the earlier
+  ones and lie beside them (`repaint/Bridges/<kind>/<variant>/<pack>_cut.png`); new folders `railwaybridge_little`
+  and `w_railwaybridge_little` 01 and 02; `repaint/index.json` holds 17 folders. Pixels cut by this rule, begin slab
+  / end slab of pack 1: AsphaltBridge 01 4018 / 1919, 02 1627 / 6679; W_AsphaltBridge 01 5665 / 2393, 02 2565 /
+  5660; RailwayBridge_Little 01 8696 / 6101, 02 6414 / 11119; W_RailwayBridge_Little 01 8716 / 5881, 02 3530 /
+  7546; WoodenLittle 02 189 / 2024. The heavy wooden bridges hold no bank on their intact packs (0 pixels; the
+  small finds on the damaged ones are debris and snow) and are not changed.
+- **Bridges in the Game** (Windows x64, the main checkout's Game, a scratch copy of the mod with the bare packs laid
+  by this branch's `bk-views repaint`; `tours.ps1`, shots without shadows and units before and after at the four
+  steps; `bridge_measure.py` counts the pixels that were land before and are water or darker by 30 a channel
+  after). Land pixels gone, steps 0 / 1 / 2 / 3: at the railway hut (W_AsphaltBridge 01, intro_ussr 1739x2171) 412 / 1945 /
+  1110 / 2600; Tula's winter railway bridge (917x4304) 252 / 1659 / 3274 / 3776; Arnheim's railway bridge
+  (3032x3550) 1515 / 1694 / 2918 / 1294 and its road bridge (2376x3528) 0 / 1426 / 1722 / 812; Dessau's AsphaltBridge
+  01 (783x3281) 0 / 864 / 88 / 728 and 02 (1244x1450) 26 / 473 / 949 / 4138; Kharkov42's little wooden bridge
+  (8100x6290) 0 / 0 / 304 / 0. The count is rough: moving water, falling snow and, on Kharkov42 and Dessau, a
+  battle's smoke and a passing tank are in it (Kharkov42's heavy wooden bridge, which no mask touches, reads 4 / 58 /
+  22 / 3102, all of it an explosion beside the road); the sheets of the review PDF show the banks gone at the hut
+  and under both railway bridges. Step 0 shows the 2003 packs, which no mask touches: its counts are the measure's floor
+  (falling snow, moving water). Kharkov42 exits 3 when the Game closes, before and after alike, with all 24 shots
+  written; not looked into.
+- **What remains on the bridges.** Slivers of bank stay on the railway slabs where the bank's colour is the
+  sleeper bed's; the destroyed spans keep their banks and were not seen in the Game; the heavy wooden bridges were
+  seen on Kharkov42 and Tula and are as they were.
+- **The test.** `zig build test-bk-views`, "repaint lays the snowed fir on its 2003 outline and cuts a bridge
+  slab's bank, every other byte kept": the share of kept pixels whose colour bytes are the 2003 ones has the floor
+  0.99 now (0.994 measured), since a mask takes the land's soft fringe and DXT blocks at its edge are written anew.
+  `zig build kit-objects repainted-packs test-bk-views` exit 0 on Windows x64.
+- **Coast 24.** The audit's `far_pieces` found 0.022 of its first view apart from the bank: 36 pixels at the
+  model's broken low end. `far_cut.py` clears them in the four lights and the twin (`kit-objects/TerraObjects/
+  Common/Summer/Coast/24/1_0_*`); the measure reads 0.000.
+- **The audit's three lost objects: no fault.** Looked at on the audit's own shots. `DZOT_01` (tutorial2, 1700x950)
+  is covered by a house at step 1 and by trees at step 2; `A_Mosque_01_4` (tutorial5, 6800x7550) is covered by a
+  palm, and the measure had matched a wrong turn 64 pixels off; `Ravine30` (tutorial2, 1400x6050) stands behind a
+  tree and shows few pixels of its own from behind, the look approved on 2026-12-06.
+- **StubTrack 03 on Stalingrad: a fault, not fixed here.** The mod's winter views of turns 1 to 3 (pack `1w`) show
+  the mound's hidden sides as flat pale blue-white where the 2003 winter picture has snow with brown patches; in
+  the Game the wedge is 23 levels lighter than the ground. It comes from the winter pass of the kit model (page 167),
+  which the winter package owns.
+- **Not done, not looked at.** No kind of the list stands. The flat kinds were looked at in the Game on the maps
+  named above only; Berlin (31 places, the quay walls' map) and the winter maps were not toured. The Map
+  Editor and Resource Editor tiers were not run (no shared editor code changed); the land tier
+  `camera-turn-land-game-reads-it` is main's again after the revert and was not run again; macOS and Linux are
+  CI's. A queue lesson: a model draw beside a Game slows the Game to a shot a minute, and holding the Game lock
+  for a chunk of draws kept three agents' tours waiting for 23 minutes; draws want a time of their own.
+
+
+## Small props stand as models (2026-12-08)
+
+The audit by measure of 2026-12-07 (catalogue rows 9, 14, 15) listed 211 simple objects (209 summer and 109 winter
+states, 5044 placements on the shipped maps) whose turned views were still the one 2003 picture projected on a body:
+"The logs behind look a little unnatural" (`Debris07` on `USSR/Finland/intro_ussr.bzm`), a factory fence whose
+shadowed side went near black, crates that came out greener in winter, fences and a sandbox with less snow than their
+picture. The market stalls (2026-12-03), the sand heaps (2026-12-04) and the scarecrows (2026-12-07) had the fix
+already: a kit model with four views. This slice gives it to the kinds that are placed most.
+
+- **What stands now.** 79 more objects are kit models, and the two sand heaps (`debris/05`, `06`) get the winter
+  state they lacked: 138 of the 318 listed states, 4196 of the 5044 placements (96 of them the two scarecrows, models
+  since 2026-12-07). They are, under `tools/zig/fixtures/bk-views/kit-objects/SimpleObjects`: `common/summer` barrel
+  01, 02; antitank 01 to 04; logs 01 to 08; debris 02, 03, 07, 08, 09; railroadbarrier 01, 02; semaphore 01; box 00;
+  watchbox 02; wirefence 03, 04; rick, roadpost, sheaf. `ussr/summer` metalbarrel 01 to 10; villagefence 03, 04, 06,
+  08, 10 to 13; bench 01 to 04; container 28, 30, 32; factoryfence 05; posterpedestal 01, 02; toilet 02; kennel, well,
+  sandbox 01. `europe/summer` e_fence_bush 01 to 06; e_gravestone 01 to 10; e_milestone 01, 02. `index.json` holds 134
+  objects (55 before). As for a stall, the model is the picture at camera step 0 too.
+- **How a model is made** (outside the repo, by program; the maintainer's folder `audit_fix_20261208/props`, its
+  README has the steps). One generator a family: `drum`, `cask` and `turned` for round things, `posts` and `hedgehog`
+  for sticks, `parts` for things built of pieces (box, slab, gable, bar, raft of logs, run of fence boards, lathe,
+  cone, blob, stone, grille, wire box), `dumped` for a model made elsewhere (the sand heaps). A family reads its
+  measures off the 2003 picture and moves them until the outline at step 0 agrees with the picture's, pixel on pixel
+  as a kit building's does. Each part's colour is a number read off the picture where the part shows, set so that the
+  part renders as the picture's pixels under the kit's light; no pixel of a 2003 picture is on a model. The light is
+  the kit's, fixed in the world, with the ground's light of 2026-12-07 (`ground_bounce`). Fences keep their one cast
+  shadow: the fences of `Data/Fences` and the engine are untouched; the village fence pieces here are simple objects.
+- **Winter.** A state `1w` is made where the 2003 folder has a winter picture (57 of the 81). Snow is the ground's
+  snow tone with the snow tiles' grain, laid on the faces that look up until step 0 shows the share of snow the 2003
+  winter picture has on the body; where too few faces look up (posts, rails) steeper faces take snow too. The bare
+  parts' winter tone is found by rendering and comparing with the winter picture's bare pixels. The drift the 2003
+  winter pictures paint on the ground at the foot is not modelled: ground stays out of the Game's views, the map's
+  own snow lies there.
+- **`bk-views kit`** needed no change: the states `1` and `1w` of an object were read already. The views were laid
+  over a scratch copy of the mod by the branch's `bk-views kit` (81 objects laid, none failed).
+- **Measured** (the audit's own scripts `pack_measure.py` and `analyze_a.py`, copied and run over the scratch mod;
+  before is the audit's table of 2026-12-07; the states that are models now, 140 measured, 57 of them winter):
+
+  | measure, line | before | after |
+  |---|---|---|
+  | projected states of the list | 318 | 180 |
+  | `dark_pixels_share` over 0.1 | 62 | 8 |
+  | `dark_shadowed_side` under -15 | 17 | 4 |
+  | `winter_less_snow` under -0.1 | 54 | 29 |
+  | `winter_more_green` over 0.03 | 23 | 28 |
+  | `smaller_area` under 0.7 | 38 | 44 |
+  | `far_pieces` over 0.02 | 11 | 11 |
+
+  The named cases: factoryfence 05 winter, shadowed side -25.1 to 3.0 and near-black share 0.142 to 0; box 00
+  near-black share 0.413 to under the picture's, area 0.10 to 0.88; railroadbarrier 01 far pieces 0.064 to none,
+  area 0.51 to 0.79; container 28 winter greener by 0.36 to 0.16; sandbox 01 winter snow -0.32 to -0.12; debris 05
+  winter snow -0.35 to -0.17; villagefence 11 winter snow -0.32 to -0.18; semaphore 01 winter snow -0.33 to -0.07,
+  near-black share 0.227 to 0; antitank 02 winter snow -0.24 to 0.10, area 0.45 to 0.41; logs 02 winter near-black
+  share 0.241 to 0, shadowed side -26 to -4.
+- **Where the measures do not improve, and why.** `smaller_area` and `far_pieces` compare a turned view with the 2003
+  picture's area and pieces. For a model that is the truth of a thin thing: a run of fence boards seen along its run
+  is a line (villagefence 04 and 08: 0.05 of the picture's area at steps 1 and 3; the projection had 0.24), a log or
+  a bench seen end on is short, two logs lying apart are two pieces (logs 01, 02, 05, 06: 0.5). In winter the picture
+  also counts its drift, which no view has. So these two measures cannot judge these models; the counts are given
+  as they are. `winter_less_snow` stays past its line for 29 states, mostly by the drift and by logs and fences, whose
+  2003 snow lies on faces the model has too few of at a turned step. `winter_more_green` rose: the measure counts
+  olive pixels, and the village fences (03, 04, 06, 08) and the green barrels show their olive boards and staves
+  broad on at the turned steps where the picture shows them thin or snowed. Debris 07 (the logs of the review) is
+  two mats of logs now and measures worse than its projection on three counts (area 0.80 to 0.48, near-black share
+  0.003 to 0.17, shadowed side -0.5 to -15.9): its logs are round and cast shade on each other, the projection was a
+  lit flat sheet. Barrel 02 (a tub) and the sandbox turn their shadowed side to the camera (-28 and -26): the light is
+  fixed in the world.
+- **Plainer than the 2003 picture.** The pieced models (well, toilet, kennel, watch box, benches, debris 07 to 09)
+  are plain boxes, boards and logs in the picture's tones; the picture's drawn detail (nails, cracks, a bucket's
+  rope) is not there. The sandbox has no sand spilled round it (ground). Step 0 outline agreement is 0.72 to 0.99
+  in summer for most; lower for things one pixel thin (wire fences 0.39 and 0.35, box 00 0.43, village fences 04, 06
+  and 08 about 0.5), where half a pixel's shift counts on both sides.
+- **Not modelled: stay projections** (130 objects, 944 placements, 96 of them the scarecrows that are models): USSR
+  containers other than 28, 30, 32 (29 objects, 260 placed: tarpaulins and mixed loads), debris 01 and 04 (103; a
+  model of 01 was made and dropped, a striped dome, the look refused for the heaps), e_francefence 01 to 04 (81,
+  rough stone walls), wickerfence 05 to 07 (55), railroadswitch (38), box 01 to 04 (36), watchbox 01, 03, 04 (29),
+  a_ruins_01 (29), ukrainewell (25), factoryfence 06 to 08 (25), woodpier (24), swing (22), factoryfencewire (21),
+  nestlingbox (19; a model of 02 was made and dropped for its poor shape), fence_sandbag (16), column clocks and
+  signs (27), semaphore 02 (13), the market counters not yet made (18), shellbox (4), villagefence 09 (3),
+  conduitbarrel (0). Reason for all: each needs a generator of its own (draped cloth, rubble, rough stone, wicker,
+  lattice) for few placements; they were not started.
+- **The audit's `game_lost` finding** (`A_Counter01_01`, `Tutorial/tutorial5.bzm`, camera 800x7250, step 1) is no
+  fault: the stall stands at the right edge of the screen (its expected centre at x 1034 of 1024, 0.15 of it in
+  sight) behind a gun and palms, and is drawn at all four steps in the audit's own shots.
+- **Seen in the Game** (Windows x64 debug, the main checkout's Game; before with the installed mod, after with a
+  scratch copy that holds the new folders; three places a map at the four camera steps, 24 shots a map and mod,
+  measured by the audit's `game_measure.py` and `tour_measure.py`): `USSR/Finland/intro_ussr` and `USSR/Moscow/Tula`
+  (winter), `Allies/Normandy/Overlord` and `German/Africa/tunis` (summer). The agreement of the shot with the view
+  the mod holds (ncc, mean over the modelled props in sight) at the turned steps 1, 2, 3: intro_ussr 0.85, 0.85, 0.88
+  to 0.91, 0.89, 0.91 (35 placements, 16 kinds); Tula 0.42, 0.44, 0.45 to 0.82, 0.82, 0.81 (34 to 42 placements, up
+  to 22 kinds); Overlord 0.52, 0.51, 0.54 to 0.91, 0.79, 0.83 (24 to 31, up to 16 kinds); tunis 0.48, 0.55, 0.59 to
+  0.78, 0.82, 0.84 (24 or 25, 13 kinds). The factory fence at camera 4995x2581 of intro_ussr: lightness of its pixels
+  at steps 0 to 3 from 24.8, 30.4, 12.4, 13.7 to 32.4, 32.4, 30.8, 30.7. The railway barrier there: 11.8, 11.2, 11.2 at
+  the turned steps to 27.3, 27.1, 32.6. The logs (debris 07): 37.6 and 36.2 to 38.1 and 35.6, seen at steps 0, 1 and
+  3. Review PDF: `D:/bk-v2/reviews/props_kit_models_2026-12-08.pdf` (81 sheets).
+- **Not done, not looked at.** `USSR/Kursk/Kursk` (USSR summer) ran past 20 minutes in the before tour and was left
+  out. Only the first turn of the sun was shot. 48 of the 81 kinds stand at the tours' places; the others were seen
+  in their views only. `zig build kit-objects` ran in the worktree with the twelve barrels only (exit 0); the rest was
+  laid with the same `bk-views kit` command by hand. The tier `camera-turn-sun-game-reads-it`, the other camera turn
+  tiers, the Map Editor and Resource Editor tiers were not run (no code changed); the props in the Map Editor were not
+  looked at; macOS and Linux are CI's.
