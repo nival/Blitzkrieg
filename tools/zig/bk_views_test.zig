@@ -2089,7 +2089,9 @@ test "repaint lays the snowed fir on its 2003 outline and cuts a bridge slab's b
                 kept += @intFromBool(mask.pixels[i][3] <= 127);
             }
         }
-        try std.testing.expect(exact * 1000 >= kept * 999);
+        // 0.994 with the masks of 2026-12-08 (0.999 and more with the first ones): they take the land's soft
+        // fringe too, so more blocks along the cut hold kept pixels beside cut ones and are written anew.
+        try std.testing.expect(exact * 100 >= kept * 99);
     }
     // Every fixture names a pack of its folder, and a size its atlas has.
     const Index = []const struct { path: []const u8, suffix: []const u8 };
