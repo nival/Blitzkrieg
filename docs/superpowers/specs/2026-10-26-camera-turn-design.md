@@ -2006,7 +2006,9 @@ stand at any of four places and makes every picture follow it.
   shadow follows the sun.
 - **Winter maps, buildings**: there are no kit views of a winter. A winter map shows the turns `side` drew: lit for the
   light index in `_r<k>_l<k>` only, for the 2003 light in every other folder (kit copies them from the turn's own),
-  with the mesh's shadows, which are right under every light.
+  with the mesh's shadows, which are right under every light. (Changed 2026-12-07 and 2026-12-08: all 94 buildings
+  with a 2003 winter picture have winter kit views under every light, see "Winter kit views for every building" in
+  the full 3D objects spec; what is said here holds for a mod's own building without them.)
 - **Buildings without a tracked mesh** (none of the 194; a mod's own) and any object without turns: the 2003 picture,
   and its 2003 shadow laid turned by the light index.
 - **Terra objects** (craters, painted ground): the painted relief is the 2003 light's (S03); a shadow sprite of one is

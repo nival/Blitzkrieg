@@ -962,3 +962,148 @@ with a third to a half of their pixels near black (CIELAB L under 12).
 - **Not looked at:** a turned sun in the Game (tours under sun turn 0 only); damaged and destroyed states in the
   Game; winter maps (Stalingrad was toured, but shows winter states, which this round does not change); the release
   build, the editors, the full sweep (left to the maintainer); macOS and Linux.
+
+
+## Winter kit views for every building (2026-12-08 and 2026-12-09, the audit's rows 14 and 15)
+
+The audit of 2026-12-07 listed 252 winter states of 84 buildings whose turned views were still the 2003 winter
+picture projected on a block (`projected_turns.csv`, group `buildings`). All 94 buildings with a 2003 winter picture
+now hold winter kit views of every state the picture exists for (282 states, 4512 pictures and their shadows): the
+summer kit model as it is under the snow of its own 2003 winter picture, by the pass of the pilot. The audit's list
+for buildings, taken again over the fixtures, is empty. The ten buildings of pull requests 28 and 30 are made again
+with the snow of the turned sides, the far side's light and the grade below; their levels are as they were judged.
+
+- **The snow of the turned sides** (the two leftovers of pull request 30 on `intro_ussr`: the pillbox's snow 11 under
+  the ground at camera step 3, the hut's roof against the ground at steps 0 and 1). Cause: a face of snow the sun does
+  not reach kept the snow's own glow alone, 0.7 of the ground's tone; the ground's lamps shine up from below the
+  horizon and miss a face that looks up (a mound's far side, a roof's far slope). Such a face now gets, without
+  shadow, 0.8 of level snow's lit share times what the sun's angle takes from it against a level face (a term of the
+  snow's own surface, turned with the sun). In the pictures, by each view's own snow mask against 218 of the ground:
+  the pillbox at step 3 202 -> 212, the hut at steps 2 and 3 199 -> 214. Over all 94 buildings: 384 views of a state
+  and camera step with 300 pixels of snow and more lie at a median of +0.7 off the ground's tone (5th to 95th
+  hundredth -3.2 to +6.3); two lie beyond 9 (`house01` 1w at steps 0 and 1, +11: its 2003 picture's roof is the
+  lightest of the houses and the fit follows it). The hut's roof at steps 0 and 1 was the measure's ground, not the
+  roof: the ring round the hut lies on the trodden road and the rails there (100, 107, 104 and 90, 93, 85 in the
+  Game against 119, 123, 124 of open snow); the roof's snow, 115, 119, 124, was on the open snow's tone already.
+- **Rime.** A thing that is mostly standing faces (over half of the seen model) and pale all over in its winter
+  picture (0.4 of those faces and more) gets that share of a matte white coat on its standing faces: the water crane
+  `conduitbarrel` alone (0.63 and 0.57). With "0.3 of the seen model" the rule also took two of the four stub tracks'
+  sand heaps (0.34 and 0.37), which showed as pale flat sides in the Game on Stalingrad (found by the audit's
+  `game_tone` and the `terra` package); at one half no stub track has it (0.23 to 0.37).
+- **Grey pictures.** The damaged and destroyed pictures of the four concrete bunkers `dot_h` are without colour all
+  over (every opaque pixel; no other winter picture is over 0.96). There want of colour tells no snow: snow is what
+  is as light as snow (a grey of 185 and more), the lights take one tone (the winter picture's luminance over the
+  summer picture's, at most twice), and the exported views are drained to the picture's chroma.
+- **The picture's chroma.** Every state's exported views keep the share of their colour that the winter picture has
+  of the summer picture's off the snow (CIELAB chroma, means; at most all of it): 0.96 at the median, 0.74 for the
+  lowest tenth, 0.62 for the watchtower's bleached timber, 0.13 and 0.00 for the grey ruins. A threshold was tried
+  first (drained under 0.65 only) and split a family: `dot_h/02` at 0.62 was drained and `dot_h/01` at 0.65 kept all
+  its colour. Under 0.65 a line per channel no longer fits and the lights take one tone, as for the grey pictures.
+- **A sliver of a slope.** A kind of slope the 2003 view shows only a sliver of (under a fifth of the pixels of the
+  slope kind it shows best: a roof's far side seen at its eaves) follows the kinds it shows well; read by itself the
+  church's far roof came out nearly bare.
+- **The far side's light**, as the summer views have it since pull request 32: one lamp without shadow, ten degrees
+  over the horizon, 0.10 of the model's sun, from where the 2003 camera never looks. Tried first on three of the
+  judged buildings (pillbox, railway hut, `wb/01`): the 2003 view moves by 0.06 to 0.13 L, the views of the far
+  sides rise by 0.6, 3.5 and 2.4 L at most (their darkest quarter by 1.3, 4.3 and 4.0), the snow by 0.7 at most.
+  All 282 states were rendered again with it.
+- **The grade** (2026-12-09; the maintainer in the Game on Stalingrad, with pull requests 28 to 33: "Models look
+  good brightness is fine, but we need stonger colours. I am not sure if we need more contrast or gamma. Orient
+  yourself at the railways."). Measured first, 282 states at the 2003 view and light against their 2003 winter
+  pictures, where no snow lies (CIELAB, medians): the views held 0.82 of the pictures' chroma, by band of lightness
+  0.57 under L 35, 0.72 from 35 to 55, 0.88 from 55 to 75 and 0.95 above; 0.81 of their spread of L and 0.76 of
+  their step of L to the next pixel. The fifth hundredth of L stood at 24.6 against the pictures' 12.6, the
+  twenty-fifth at 35.2 against 27.9, the median 1.9 over, the ninety-fifth 2.4 under. So it is not gamma: the light
+  end and the middle sit where the pictures' do, the darks are lifted and grey. The cause is in the lights: the
+  ground's lamps and the far side's light fill every shadow and cast none. They stay (the brightness was judged
+  fine, and the snow's tone hangs on them); what they take is given back at export (`wgrade.py` in the maintainer's
+  folder), where the render's own snow mask holds no snow: one curve of L for all views (L 20 to 14.5, 30 to 25, 50
+  to 53.5, 70 to 73.4, 90 to 92), each picture's graded L moved back as a whole so that its mean where no snow lies
+  is what it was; then the chroma times a gain by the graded L (1.26 at L 15, 1.6 at 25, 1.37 at 45, 1.2 at 55, 1.0
+  from 75). A state takes only so much of the gain that its chroma comes to 1.10 of its own 2003 picture's
+  (`wgrade_cap.py`: 87 states take less than all of it, 17 none; without the cap 68 states stood beyond 1.15 of
+  their picture, with it 15). After, against the pictures: chroma 1.01 (bands 0.89, 0.95, 0.91, 0.96), spread 0.95,
+  step 0.89, fifth hundredth 18.1, twenty-fifth 31.8. Tolerance held: chroma and spread within 0.11 of the
+  pictures' in every band. The darks are still 5.5 L over the pictures' at the fifth hundredth: a curve that took
+  them all the way made new near-black areas. What the grade leaves alone, checked picture by picture on ten
+  buildings (480 pictures, `wgrade_check.py`): the mean L of all pixels moves by 0.13 at most; of the snow pixels
+  84 to 96 in a hundred are unchanged to the level and their mean moves by 0.3 to 1.3 of 255; the share under L 12
+  rises by more than a hundredth in 24 pictures (most: the damaged `townhouse01_1`, 0.021 to 0.078; its 2003
+  picture has 0.079) and the share under L 5 by 0.003 at most; the share at 248 and more rises by 0.029 at
+  most (the railway hut's sunlit plaster). All ten buildings of pull requests 28 and 30 are graded too.
+  In the Game (a scratch mod laid from these fixtures, the same tours before and after the grade, the scene
+  without shadows and units; only shots whose ground alone agrees between the two tours are compared: under load
+  the tours before the grade missed camera jumps, and all tours of Stalingrad were stopped at their hour), the kit
+  buildings' pixels where no snow lies, in the shot's own values (the Game shows 0.56 of a picture's):
+
+| map, shots | chroma | spread of L | step of L | fifth hundredth of L | mean L |
+|---|---|---|---|---|---|
+| `Stalingrad`, 6 | 8.85 -> 10.65 | 9.2 -> 10.8 | 5.3 -> 6.0 | 12.1 -> 9.4 | 24.98 -> 24.71 |
+| `intro_ussr`, 28 | 9.73 -> 11.09 | 8.4 -> 9.9 | 4.2 -> 4.8 | 14.5 -> 10.8 | 26.70 -> 26.42 |
+| `Tula`, 5 | 7.84 -> 9.61 | 9.9 -> 11.8 | 6.1 -> 7.0 | 11.0 -> 7.8 | 23.80 -> 23.56 |
+
+  The railways: rails are ground in this game, not objects, so the reference is the ground alone where it is no snow
+  (track bed, sleepers, rails, roads, bare earth; the shot with objects off). On Stalingrad the kit buildings held
+  0.81 of that ground's chroma, by band of the shot's L 0.71 under 20, 0.79 from 20 to 35, 1.04 from 35 to 50 and
+  1.23 above; with the grade 0.97, by band 1.02, 1.00, 1.08 and 1.26. The mean L of the buildings moves by 0.3 at
+  most on every map. The snow's tone did not get worse (the audit's `game_tone`, a building's lightest quarter
+  against the ground ring's, three maps, 135 placements of a building and camera step): medians -2.3 -> -1.9,
+  -1.5 -> -1.3, -3.2 -> -2.7 and -3.7 -> -3.3 at steps 0 to 3, placements under -10 L from 10 to 6. The review PDF
+  has the shots side by side.
+- **Summer, figures only** (no summer view is changed). The same measure over the 582 summer states of the kit
+  views of 2026-12-09 (pull request 32's light) against their 2003 summer pictures: chroma 0.99 of the pictures'
+  (bands 1.00, 0.94, 1.01, 1.06), spread of L 0.91, step 0.86, fifth hundredth 8.5 against 3.6, twenty-fifth 20.7
+  against 18.0. So the summer views want no colour, only the darks: their gap is half the winter's. The winter
+  grade applied to them in memory gives spread 1.02 and step 0.95 but chroma 1.23 (1.33 in the darks): for summer
+  the curve alone would be the fix, without the gain. In the Game with the
+  main checkout's mod of 2026-12-09, kit buildings against the 2003 objects in the same shots where they are no
+  ground (trees, fences, wagons): on `Kursk` (84 shots) chroma 0.70 (0.61 to 0.84 by band), spread of L 1.02, step
+  0.80, fifth hundredth of L 1.27; on `Kharkov43` (spring; the Game was stopped at its hour, 39 of 84 shots)
+  chroma 0.97, spread 0.74, step 0.52, fifth hundredth 1.51. Trees are greener than any house, so the chroma against
+  objects says less than the chroma against the buildings' own pictures above.
+- **Damaged and destroyed states** are made from the summer models as the `states` package left them on 2026-12-09
+  (every state it had claimed was marked done). `wbatch.py all 123` in the maintainer's folder
+  `audit_fix_20261208/winter` makes again exactly the states whose model file has changed since.
+- **Measures** (the audit's, `pack_measure.py`, against the 2003 winter pictures; 282 states; "before" is the mod of
+  2026-12-07, the worst of a state's 16 views and lights; "same view" is the one view and light the 2003 picture
+  shows):
+
+| measure, limit | before, worst view | after, worst view | after, same view |
+|---|---|---|---|
+| less snow than the picture, under -0.15 | 46 | 26 | 10 |
+| greener, over +0.10 | 14 | 71 | 29 |
+| yellower, over +0.15 | 31 | 134 | 21 |
+| smaller area, under 0.7 | 20 | 6 | 4 |
+| larger area, over 1.4 | 7 | 1 | 0 |
+| hidden side unlike the front, over 20 | 12 | 2 | |
+| darker than the picture, under -12 L | 69 | 33 | 9 |
+
+  These are the figures with the grade. Without it, greener and yellower stood at 59 and 108 in the worst view and at
+  17 and 5 in the same view: the measures count pixels on the green and the yellow side of a limit of colour, and the
+  grade's stronger colour carries more pixels of the same hue over it (below).
+
+  Green and yellow rise in the worst view because a turned view under a moved sun shows other sides of the summer
+  model than the 2003 picture does; a projected picture could not. It is the models' own: the summer kit views rise
+  by as much over their 2003 view (yellow 0.122 at the median against 0.108 for the winter views, green 0.015
+  against 0.017), and the 2003 winter pictures keep 0.96 of the summer pictures' chroma off the snow, which the views
+  keep too (before the grade; with it the winter views' yellow is 0.141 at the median). The audit's named findings: `conduitbarrel` 3w area 0.19 -> 0.95, `watchtower` 3w 0.31 -> 0.79,
+  `watertanklittle` 3w 0.53 -> 0.99; `ukrainehouse01_2` 2w and `ukrainehouse03_1` 2w hidden side 18.8 -> 7.0 and
+  20.9 -> 5.0 (yellow, worst view, 0.38 -> 0.26 and 0.26 -> 0.15); `cistern/01` 1w hidden side 14.3 -> 6.0. Not gone:
+  `townhouse03_2` 1w yellower in the worst view (0.25 -> 0.30, the 2003 view under light 1 with the sun full on its
+  yellow front; +0.03 at the 2003 light), and `wb/01` 1w greener (0.19 -> 0.21; +0.07 at the 2003 view): its summer model's far long wall is
+  olive stone where the front is yellow plaster, in the summer views too. A hidden side's material is the summer
+  model's and was not changed here.
+- **Beyond a limit at the same view** (less snow -0.20, greener and yellower +0.15, area 0.60 as in the audit's
+  PDF), 37 figures of 36 states, each with its reason on its sheet of the review PDF. Before the grade there were
+  seventeen: the damaged and destroyed log bunkers `dzot` (the picture's snow is a ring on the ground round the
+  mound, and the ground at a model's foot stays out of the Game's views), the two boards `leaders` (the picture
+  paints a thick cap of snow on a top edge a few pixels wide, the pass adds no shape), and six ruins without snow in
+  the picture whose summer model has other colours than the picture. The grade adds twenty, all of the last kind:
+  17 of the 21 yellower figures are destroyed states (0.155 to 0.28 against a limit of 0.15), heaps of rubble that
+  are sand coloured where the picture's are brown. Measured where no snow lies, the destroyed winter views lie 1.2
+  under their pictures on the red-green axis of CIELAB (the summer views 0.3): the cool winter lights on brown. The
+  chroma of these states is at or under 1.10 of their pictures'. Not fixed in this round: a hue is the model's and
+  the lights', and neither the pass nor the grade turns one.
+- **The test** (`test-bk-views`): every winter picture of a 2003 folder has its winter state, 94 buildings; the floor
+  of the darkest light over the lightest is 0.5 (it was 0.55 for the ten: a ruin without snow in its winter picture
+  has no snow of its own to glow, `ukrainehouse03_1` 2w keeps 0.517 with the grade, 0.527 without).
