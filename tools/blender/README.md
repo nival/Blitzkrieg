@@ -129,6 +129,16 @@ had no kit view kept the pictures `side` made (the 2003 winter picture on the bl
 2026-12-07 ("The bunker does not look natural", "The depot doesn't look right either", "The roof is wrong") and no building
 shows it any more.
 
+**Summer.** Since 2026-12-08 every summer view of a building and of the kit props (market stalls, the African mounts, the
+debris heaps, the scarecrows) is rendered with two lights more, both without shadows and fixed in the world with the sun. The
+ground's lamps as above: 0.2 over grass, 0.45 over sand (`africa/*`; the Game shows its sand ground between its grass and its
+snow) in the sand's tone; these figures are lamp strengths beside a sun of 4.3 to 7, not shares of it. And the far side's light:
+one lamp 10 degrees over the horizon with a tenth of the model's own sun, in the model's sky colour, from opposite the sun's
+ground direction, turned as far as needed that no wall the 2003 camera sees looks to it. So the view fitted to the 2003 picture
+keeps its walls, its shaded one too, and the sides that picture does not show (far walls, back roof slopes) read as shade and
+not as black. The maintainer's pipeline folder `audit_fix_20261208/light` has the scripts (`light_render.py`); the spec's
+"Summer kit views: the far side's light" has the figures.
+
 `zig build install-all` (and `camera-turn-mod`, `full3d-mod`, `kit-views` alone) runs it for every building of the index after its
 `side` run, checks every pack of the 31 folders it laid a view in (`bk-views-roundtrip --kit=`: the engine's reader, compose-pack again
 byte for byte, the decomposed picture against the fixture pixel for pixel at its zero cross, and the decomposed shadow against the
@@ -209,6 +219,13 @@ rocks a 2003 map already has: the editor gives each object the map holds without
 
 To take a new export: replace the folders under `tools/zig/fixtures/bk-views/kit-objects/` (and `index.json`), run `zig build
 kit-objects`, and look at a map that holds the rocks (`tutorial\tutorial5.bzm`) at the four camera steps.
+
+The same folder holds the small simple objects that stand as models (`SimpleObjects/...`: market stalls, sand heaps, scarecrows,
+and since 2026-12-08 barrels, tank traps, logs, fences, benches, crates, hedges, gravestones and more; spec: "Small props stand
+as models"). Such an object has the state `1` and, where its 2003 folder has a winter picture, the state `1w`; `zig build
+kit-objects` lays its views over the turns `side` drew, and the model is the picture at camera step 0 too. They are made outside
+the repo by program from measures read off the 2003 picture (the maintainer's folder `audit_fix_20261208/props`; its README has
+the steps).
 
 ## Repainted 2003 packs
 

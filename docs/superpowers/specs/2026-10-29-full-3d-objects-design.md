@@ -891,3 +891,74 @@ little lighter"; "The logs behind look a little unnatural."
   was toured); a turned sun (tours under sun turn 0 only); the damaged and destroyed winter states in the Game (their
   pictures are rendered by the same rule and measured by the test); the remaining 84 buildings with winter pictures,
   which have no winter views yet; macOS and Linux.
+
+## Summer kit views: the far side's light (2026-12-08)
+
+The audit of 2026-12-07 (catalogue rows 12 and 16) measured what the maintainer had said of the winter views on the
+summer ones too: the turned kit views are darker than the object's 2003 picture, mostly on their shadowed sides, some
+with a third to a half of their pixels near black (CIELAB L under 12).
+
+- **Found.** The ground's light of the second winter round is 0.2 (grass) and 0.6 (snow) as a lamp's strength, beside
+  a sun of 4.3 to 7: 3 to 5 % of the sun over grass, not "0.2 of the sun's strength" as the section above words it.
+  Alone it lifts a summer house by 1 to 3 L. What is dark in a summer view are the roof slopes and walls the 2003
+  picture does not show: the sun does not reach them, most models carry no fill lamp, their sky is 0.09 to 0.1, and no
+  light from below reaches a roof slope. The view the 2003 picture shows (turn 0 under light 0) was fitted to it,
+  its shaded wall included, and is approved.
+- **The summer light**, two parts, both without shadows and fixed in the world with the sun: (1) the ground's lamps,
+  grass 0.2 and sand 0.45 under `africa/*` in the sand tiles' tone (1, 0.90, 0.56); the ground alone as the Game
+  shows it has the linear luminance 0.168 on snow, 0.038 to 0.049 on grass, 0.127 on sand, which on the line through
+  snow 0.6 and grass 0.2 gives 0.47, the tiles themselves 0.53, taken 0.45; `common/*` stands on every region's maps
+  and takes grass. (2) The far side's light: one lamp 10 degrees over the horizon, 0.10 of the model's own sun, in
+  the model's sky colour, from opposite the sun's ground direction, turned as far as needed that no wall the 2003
+  camera sees looks to it (for the usual sun from the south-west it comes from due north).
+- **Target.** Not "equal to 2003": a far wall comes to about 0.45 of the sunlit wall's value, where the 2003 pictures
+  paint a shaded wall at about 0.67 of the lit one. The far side reads as shade with its tiles and stones seen; the
+  wall the 2003 picture itself shows in shade keeps its fitted look and is the darkest wall a building has.
+- **What changed in the repository.** Pictures only, 5920: the intact summer state of all 194 buildings, the damaged
+  and destroyed states of 79 of them (the other 115 buildings' states 2 and 3 are rebuilt in the same round by
+  another package and rendered there with the same light), and the 18 kit props of `kit-objects` that had no ground
+  light (six market stalls, the eight African mounts, debris 05 and 06, the two scarecrows). No shadow, twin,
+  `views.json` or winter picture changed, no ravine or coast cliff, and no code of the Game or of `bk-views`.
+- **Figures in the pictures** (the audit's measures over the 370 changed objects and states, each the worst of its
+  sixteen views against the 2003 picture):
+
+| measure | median | worst | count past a mark |
+|---|---|---|---|
+| mean lightness against 2003 (L) | -12.0 -> -7.8 | -33.3 -> -31.4 | under -20: 40 -> 9 |
+| shadowed part against 2003 (L) | -6.5 -> -3.1 | -27.9 -> -24.0 | under -20: 8 -> 3 |
+| share of near-black pixels over 2003's | 0.08 -> 0.01 | 0.51 -> 0.33 | over 0.2: 77 -> 13 |
+
+  The view of the 2003 picture (turn 0, light 0) moved by +0.35 L on its lit part (at most +1.2), +1.45 L on its
+  shadowed part (at most +5.9, the open market stall `a_counter_01/01`, whose inside the sand lights) and +0.9 L as
+  a whole. The darkest light's mean colour over the lightest's, the least of a building's intact turns: 0.23 to
+  0.39 as the lowest, median 0.60 to 0.68; `test-bk-views` holds the intact views to a floor of 0.36.
+  What stays dark is dark by its shape or paint: `leaders/01` is one flat wall, seen from behind it has no lit face
+  (-33 -> -31 as a whole, its far face 25 -> 34 L); the stalls `a_counter_05/*` show a dark wooden back under
+  their awning; the tent `a_wt/02` shows a dark block under its far side, a part of the model and no matter of
+  the light. Lifted but still dark: the far roof slopes of `e_house03_2` and its like (dark tiles; near-black
+  share of the two far views 0.70 and 0.72 -> 0.54), which a tenth of the sun does not take out of the dark; a
+  larger share for roof slopes is the next step if the maintainer finds them too dark in the Game.
+- **In the Game** (tutorial 2, Kharkov 43, Kursk and tutorial 5; ten places, four camera steps, sun turn 0;
+  before on the installed mod, after on a copy with the 67 changed buildings and props in sight laid over it; the
+  object's mean lightness in the shot without shadows and units, objects found with likeness 0.9 in both):
+
+| map | step 0 | step 1 | step 2 | step 3 |
+|---|---|---|---|---|
+| tutorial 2 (Europe) | 22.3 -> 22.8 | 26.6 -> 26.8 | 17.3 -> 19.5 | 15.9 -> 18.3 |
+| Kharkov 43 (USSR) | 25.3 -> 25.8 | 25.4 -> 25.7 | 20.2 -> 21.6 | 18.2 -> 20.3 |
+| Kursk (USSR) | 20.2 -> 20.6 | 24.6 -> 24.8 | 17.7 -> 19.5 | 14.9 -> 16.9 |
+| tutorial 5 (Africa) | 38.4 -> 39.2 | 46.0 -> 46.5 | 35.3 -> 38.3 | 31.7 -> 34.3 |
+
+  Steps 0 and 1 show the sunlit sides (+0.2 to +0.8), steps 2 and 3 the far sides (+1.4 to +3.0). Single objects at
+  steps 2 or 3: `E_House03_2` 3.6 -> 6.4 and 5.1 -> 7.6, `E_House03_4` 7.4 -> 12.0, `E_Stella_01` 12.1 -> 17.3,
+  `Cistern01` 15.0 -> 17.6, `UkraineHouse01` 14.3 -> 17.8. The 532 objects whose pictures did not change moved by
+  0.01 L between the two tours.
+- **Not done, and why.** The ravines and coast cliffs keep the light of the winter round (`ravine/34` ranks dark for
+  one backlit face at turn 0 under light 2; they have a sky of 0.3 of their own and are another package's work in
+  this round). Winter views are not touched: winter `ravine/big/04` ranks dark by its composition (the 2003 picture
+  is over half snow, the kit view a tenth to a third; its lit part matches, 81 to 93 against 89), winter
+  `railroadlittlehouse` at light 3, where the camera sees only faces turned from the sun; the far side's light
+  would lift both and is recommended for the next winter render.
+- **Not looked at:** a turned sun in the Game (tours under sun turn 0 only); damaged and destroyed states in the
+  Game; winter maps (Stalingrad was toured, but shows winter states, which this round does not change); the release
+  build, the editors, the full sweep (left to the maintainer); macOS and Linux.
