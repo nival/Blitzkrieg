@@ -2006,7 +2006,9 @@ stand at any of four places and makes every picture follow it.
   shadow follows the sun.
 - **Winter maps, buildings**: there are no kit views of a winter. A winter map shows the turns `side` drew: lit for the
   light index in `_r<k>_l<k>` only, for the 2003 light in every other folder (kit copies them from the turn's own),
-  with the mesh's shadows, which are right under every light.
+  with the mesh's shadows, which are right under every light. (Changed 2026-12-07 and 2026-12-08: all 94 buildings
+  with a 2003 winter picture have winter kit views under every light, see "Winter kit views for every building" in
+  the full 3D objects spec; what is said here holds for a mod's own building without them.)
 - **Buildings without a tracked mesh** (none of the 194; a mod's own) and any object without turns: the 2003 picture,
   and its 2003 shadow laid turned by the light index.
 - **Terra objects** (craters, painted ground): the painted relief is the 2003 light's (S03); a shadow sprite of one is
@@ -2821,8 +2823,9 @@ and `wravines_2026-12-05.pdf`).
   12 and 34 are rock faces, 13 and 35 dark earth walls, 27 a small bank, 42 a long face along a plateau; 28 carries
   dark specks on its top; 01 is a patch of yellow and black grains and Big 04 a thin white outline with a strip of
   sand, the two weakest. Big 01 and Big 06 have stray flecks beside the face.
-- **Not looked at:** the maintainer's judgement of the twelve (the review sheets above are from mocks, not the Game);
-  the winter top as the model's own snow (`D:/bk-v2/wravines/export_twin`) in the Game; damaged or burning ground on
+- **Judged.** The maintainer on 2026-12-06, with both rounds merged and the sheets with them: "Ravines are good,
+  approved." The twelve are approved looks and are kept as they are.
+- **Not looked at:** the winter top as the model's own snow (`D:/bk-v2/wravines/export_twin`) in the Game; damaged or burning ground on
   a bank; the Map Editor's view of a standing ravine; every other map than the three toured; a turned sun; macOS and
   Linux (the workflow does not lay the views mod, so CI shows nothing of this).
 
@@ -2887,7 +2890,10 @@ Review sheets from the Game: `D:/bk-v2/reviews/ravines_new_game_2026-12-06.pdf`.
 - **A trap found on the way.** One Kursk tour ended after 499 s with "load of value 48, which is not valid for type
   'bool'" in `CStandartSmoothMechPath::IsFinished` (the debug Game; the log is `crash-kursk-nr-pathunit.log`). The
   constructor leaves the field unset; its own fix is pull request 25, not part of this change.
-- **Not looked at:** the maintainer's judgement of the eight; further draws for 02 and 32; the eight on other maps
+- **Judged.** The maintainer on 2026-12-06: "Ravines are good, approved." No kind was named and nothing was asked
+  to change: the eight are approved looks, the weak ones among them, and are kept as they are. That 02 and 32 stay
+  flat was on the sheets with its reason and drew no objection.
+- **Not looked at:** further draws for 02 and 32; the eight on other maps
   than the three toured; winter Big 03 with its own snow top (`D:/bk-v2/wravines/export_new_twin`) in the Game;
   damaged or burning ground on a bank; the Map Editor's view; a turned sun; macOS and Linux (the workflow does not
   lay the views mod, so CI shows nothing of this).
@@ -3069,6 +3075,115 @@ shouldn't be there" and "the crowscare should be more recognizable".
   worktree, and CI does not run them): the scarecrows' folders were laid by the same `bk-views kit` command by hand
   over the turns of the scratch mod. The Map Editor and Resource Editor tiers and the camera turn Game tiers were
   not run here; macOS and Linux are CI's.
+  (2026-12-08: the bank behind the pier and the railway bridges' banks are cut, see "The audit's flat terra
+  objects, and the bridges' banks behind the pier".)
+
+## The audit's flat terra objects, and the bridges' banks behind the pier (2026-12-08)
+
+The audit of 2026-12-07 (rows 6, 7 and 13) listed 186 kinds of terra object, 25,692 placements, that are one flat
+2003 picture and tip over with the ground when the camera turns (`D:/bk-v2/audit_20261207/out/rank/flat_terra.csv`).
+The task: say per family which lie flat by their nature, and make the kinds with height stand the cliffs' and
+ravines' way. Scratch folder `D:/bk-v2/audit_fix_20261208/terra` (its README names every script), review PDF
+`D:/bk-v2/reviews/terra_audit_fix_2026-12-08.pdf`.
+
+- **The list after this round: no kind stands.** `flat_after.py` writes `flat_after.csv`, every kind with its reason:
+  152 kinds (24,926 placements) lie on the ground by their nature or were left flat by an earlier, recorded round;
+  34 kinds (766 placements) have height and are **not fixed**.
+- **Flat by nature** (the turned 2003 picture is the right picture, a patch turns with its ground): the patches of
+  `Common/Summer/Dirt` and `Common/Winter/Dirt` (dark, darkgrass, flower, grass, light, lightgrass, water, planking,
+  and the two kinds named `Dirt/Ravine`, which are grass tufts, a fifth of their box opaque); `Garbage`,
+  `Shell_Hole`, `Removal`, the fallen branch `Tree`, `Winter/Snow`; Africa's `A_Arid_Soil`, `A_Dirt`,
+  `A_Drift_Sand`, `A_Grass`, `A_Sand` and the pebbles of `A_Stone`; the dunes `A_Dune` (a shading over the sand,
+  median alpha 15 to 128, no outline a model could take) and the mounts `A_Mount` (left on 2026-12-06); the summer
+  ravines 17, 18, 20, 21, 22 (scattered grains) and 07, 08, 09, 23, 25, 26, 31, 36 to 40 (a low edge of earth, its
+  bare face under 20 pixels); the far side of a quay `E_Bank_4` and `E_Bank_3/02`, `/04` (only the coping shows:
+  every coarse draw one cell high, the model of 3/04 2.9 units); the loading platform `LoadBoard` (a slab, 6.6 units
+  by its model's fit), summer and winter. Left flat by earlier rounds and not opened again: coasts 04, 06, 07, 13,
+  ravine 02, the winter ravines.
+- **Tried, and why none went in.** Seven TRELLIS.2 models were drawn, placed and staged with the cliffs' scripts
+  unchanged (`terra.sh`: `land` with raised land and a twin, `plain` for a thing that stands by itself). A kit
+  object's view replaces the 2003 picture at camera step 0 too, so a model has to keep the 2003 look there.
+  Coast 17: a wall 120 units high with two mounds where the picture is a low grassy bank; all three coarse draws 12
+  to 14 cells high. Ravine 03: overlap 0.78 and 64 units, but a hole through its wall and red sticks for the
+  picture's pale branches; dropped by the look. `A_Stone/01`: overlap 0.51, under the limit of 0.62. `LoadBoard/01`:
+  overlap 0.96, went in (`1f9eb0d47`, the land tier passed in the Game with it) and came out the same day
+  (`64cf906c8`): the model loses the chequered concrete and is paler than the picture at step 0, and a slab 6.6
+  units high lies flat anyway. `E_Bank_3/04`: 2.9 units, lies flat. `E_Bank_2/02` (25 units) and `E_Jetty/03`
+  (53 units, overlap 0.97) have height, and their models lose the picture's stone: a mossy lump for crisp grey
+  masonry 91 pixels wide, plain tan for a stone landing with half its railing gone.
+- **Has height, not fixed** (34 kinds, 766 placements): the quay walls `E_Bank_1` (5 kinds), `E_Bank_2` (5),
+  `E_Bank_3` 01, 03, 05; the jetties `E_Jetty` (4); the station platforms `RailwayStationPlatform`, summer and winter
+  (4; its model's fit gives 12 units; staged, not put in, for the loading platform's reason); coasts 08, 09, 20, 21,
+  22, 26 and ravines 04, 05, 10, 15, 24 (entries ready in `D:/bk-trellis2/terra1208/in`, coarse verdicts in
+  `look/coarse_wide.json`, not drawn); ravines 32 (no solid in three coarse draws) and 41 (13 to 15 cells high).
+  The man-made kinds are small, regular masonry: they want kit models built from parts, as the houses, not a
+  TRELLIS.2 draw. The natural ones want their draws; on 2026-12-08 the graphics card, the Game lock and three
+  Blender slots were shared by four agents, and ten draws were all the day gave.
+- **In the Game.** Windows x64, the main checkout's Game with a scratch copy of the mod, `tours.ps1` with
+  `terra_tours2.json`: 18 kinds and families on four maps of four regions (German/Africa/tunis, Multiplayer/
+  pattonstrike, German/Kharkov43/Kharkov43, German/France/Ardennes40), each at the four camera steps, shot without
+  shadows and units (g3) and as the ground alone (g5). `flat_measure.py` counts the pixels within 100 pixels of the
+  object that differ between the two, steps 0 / 1 / 2 / 3: `A_Grass` 961 / 1020 / 1096 / 1157, `A_Sand` 142 / 98 /
+  175 / 55, `A_Stone` 6755 / 7058 / 6400 / 6929, `A_Drift_Sand` 4333 / 3869 / 4194 / 3986, `A_Dune/03` 1519 / 1406 /
+  2205 / 1217, `Shell_Hole` 2994 / 2999 / 4095 / 2289: a patch keeps its size as the ground turns. The count takes
+  every object in the circle, so beside houses and trees it says little (`LoadBoard/01` 21250 / 21565 / 25595 /
+  24216 under a shed, `Dirt/Light` 4849 / 13791 / 7161 / 2838 beside cypresses); the sheets of the review PDF are
+  what is to be looked at. They show the patches lying right at every step, and the quay walls (`E_Bank_1/02`,
+  `/03`, `E_Bank_3/05`), the jetties (`E_Jetty/02`, `/03`), coast 22 and ravine 03 tipped over at the turned steps:
+  the fault the audit named, still there. Multiplayer/mozhaysk (the winter families) stops 25 to 32 s into the
+  load with exit 0xC000001D, with the maintainer's own mod as with the scratch copy: not this branch's, not looked
+  into, and so no winter family was seen in the Game.
+- **Bridges: the bank behind the pier, and the railway bridges.** The cut of 2026-12-07 left the bank that lies
+  behind the pier and the land above the deck's far edge. `bridges/bank2.py` reads it from the pack itself: the
+  line slab (frame 5) is laid on the begin and end slabs (frames 2 and 8) by registration; what a slab holds outside
+  the laid line slab (grown by 2) and outside the deck's strip is land, in pieces of 40 pixels and more, with a soft
+  fringe of 2; in the strip beyond the laid slab a pixel is land where the line slab shows no like colour (within
+  60) along the same line. A slab is cut where the laid slab fits (0.4 and more) or where the damaged pack agrees
+  with the intact one within 2 pixels; the destroyed pack (3) is never cut. The masks are or'd with the earlier
+  ones and lie beside them (`repaint/Bridges/<kind>/<variant>/<pack>_cut.png`); new folders `railwaybridge_little`
+  and `w_railwaybridge_little` 01 and 02; `repaint/index.json` holds 17 folders. Pixels cut by this rule, begin slab
+  / end slab of pack 1: AsphaltBridge 01 4018 / 1919, 02 1627 / 6679; W_AsphaltBridge 01 5665 / 2393, 02 2565 /
+  5660; RailwayBridge_Little 01 8696 / 6101, 02 6414 / 11119; W_RailwayBridge_Little 01 8716 / 5881, 02 3530 /
+  7546; WoodenLittle 02 189 / 2024. The heavy wooden bridges hold no bank on their intact packs (0 pixels; the
+  small finds on the damaged ones are debris and snow) and are not changed.
+- **Bridges in the Game** (Windows x64, the main checkout's Game, a scratch copy of the mod with the bare packs laid
+  by this branch's `bk-views repaint`; `tours.ps1`, shots without shadows and units before and after at the four
+  steps; `bridge_measure.py` counts the pixels that were land before and are water or darker by 30 a channel
+  after). Land pixels gone, steps 0 / 1 / 2 / 3: at the railway hut (W_AsphaltBridge 01, intro_ussr 1739x2171) 412 / 1945 /
+  1110 / 2600; Tula's winter railway bridge (917x4304) 252 / 1659 / 3274 / 3776; Arnheim's railway bridge
+  (3032x3550) 1515 / 1694 / 2918 / 1294 and its road bridge (2376x3528) 0 / 1426 / 1722 / 812; Dessau's AsphaltBridge
+  01 (783x3281) 0 / 864 / 88 / 728 and 02 (1244x1450) 26 / 473 / 949 / 4138; Kharkov42's little wooden bridge
+  (8100x6290) 0 / 0 / 304 / 0. The count is rough: moving water, falling snow and, on Kharkov42 and Dessau, a
+  battle's smoke and a passing tank are in it (Kharkov42's heavy wooden bridge, which no mask touches, reads 4 / 58 /
+  22 / 3102, all of it an explosion beside the road); the sheets of the review PDF show the banks gone at the hut
+  and under both railway bridges. Step 0 shows the 2003 packs, which no mask touches: its counts are the measure's floor
+  (falling snow, moving water). Kharkov42 exits 3 when the Game closes, before and after alike, with all 24 shots
+  written; not looked into.
+- **What remains on the bridges.** Slivers of bank stay on the railway slabs where the bank's colour is the
+  sleeper bed's; the destroyed spans keep their banks and were not seen in the Game; the heavy wooden bridges were
+  seen on Kharkov42 and Tula and are as they were.
+- **The test.** `zig build test-bk-views`, "repaint lays the snowed fir on its 2003 outline and cuts a bridge
+  slab's bank, every other byte kept": the share of kept pixels whose colour bytes are the 2003 ones has the floor
+  0.99 now (0.994 measured), since a mask takes the land's soft fringe and DXT blocks at its edge are written anew.
+  `zig build kit-objects repainted-packs test-bk-views` exit 0 on Windows x64.
+- **Coast 24.** The audit's `far_pieces` found 0.022 of its first view apart from the bank: 36 pixels at the
+  model's broken low end. `far_cut.py` clears them in the four lights and the twin (`kit-objects/TerraObjects/
+  Common/Summer/Coast/24/1_0_*`); the measure reads 0.000.
+- **The audit's three lost objects: no fault.** Looked at on the audit's own shots. `DZOT_01` (tutorial2, 1700x950)
+  is covered by a house at step 1 and by trees at step 2; `A_Mosque_01_4` (tutorial5, 6800x7550) is covered by a
+  palm, and the measure had matched a wrong turn 64 pixels off; `Ravine30` (tutorial2, 1400x6050) stands behind a
+  tree and shows few pixels of its own from behind, the look approved on 2026-12-06.
+- **StubTrack 03 on Stalingrad: a fault, not fixed here.** The mod's winter views of turns 1 to 3 (pack `1w`) show
+  the mound's hidden sides as flat pale blue-white where the 2003 winter picture has snow with brown patches; in
+  the Game the wedge is 23 levels lighter than the ground. It comes from the winter pass of the kit model (page 167),
+  which the winter package owns.
+- **Not done, not looked at.** No kind of the list stands. The flat kinds were looked at in the Game on the maps
+  named above only; Berlin (31 places, the quay walls' map) and the winter maps were not toured. The Map
+  Editor and Resource Editor tiers were not run (no shared editor code changed); the land tier
+  `camera-turn-land-game-reads-it` is main's again after the revert and was not run again; macOS and Linux are
+  CI's. A queue lesson: a model draw beside a Game slows the Game to a shot a minute, and holding the Game lock
+  for a chunk of draws kept three agents' tours waiting for 23 minutes; draws want a time of their own.
+
 
 ## Small props stand as models (2026-12-08)
 
@@ -3170,6 +3285,50 @@ already: a kit model with four views. This slice gives it to the kinds that are 
   laid with the same `bk-views kit` command by hand. The tier `camera-turn-sun-game-reads-it`, the other camera turn
   tiers, the Map Editor and Resource Editor tiers were not run (no code changed); the props in the Map Editor were not
   looked at; macOS and Linux are CI's.
+
+## The 34 terra kinds with height stay flat (2026-12-09)
+
+The first sorting of the flat terra kinds (pull request 33) left 34 kinds with height that still tip over with the
+ground when the camera turns: quay walls, jetties, station platforms, six coasts and seven ravines. A second round
+built and drew them; none of them stands. This section records what was tried, so that it is not tried the same
+way again. No fixture and no code of that round is in the repository.
+
+- **Quay walls.** Ten pieces (`TerraObjects/Europe/Summer/E_Bank_1` 01 to 05, `E_Bank_2` 01 to 04, `E_Bank_3` 05)
+  stood as kit models built by program, each passed the land test alone in the Game, and were taken out for three
+  faults the flat pieces do not have:
+  1. *Camera step 0 changes.* A terra object whose turns the data holds stands at every step
+     (`CMOObject::bStands`): at step 0 too it is drawn as an object with a depth, not as ground. With the 2003
+     picture's own pixels as the view at step 0, the picture's soft reflection was still the model's dither, the
+     outline gained a rim, and a piece covered part of a bush a flat piece lies under (Berlin, the first review's
+     sheet). Arnheim, two places without
+     moving water: 10,287 and 12,979 of 786,432 pixels differ from main's step 0. With the model's own view at step 0
+     the 2003 stone and the stairs were lost as well (no model met the kit's aims: outline 0.905 to 0.954, near 7.9
+     to 16.1, wrong 2.4 to 16.0 %).
+  2. *A band of the map's own ground shows.* The 2003 picture lies over a strip of grass and mud between the paving
+     and the water. A standing wall covers another part of the screen at the turned steps than the tipped picture
+     did, and its land shows the Game's ground at the same pixel: the strip, not the paving behind it.
+  3. *Mixed rows.* Over the ten maps that hold quay pieces there are 60 rows (486 pieces). With the ten kinds
+     standing, 17 rows were all standing, 24 all flat and 19 mixed (218 pieces, 134 of them standing): a standing
+     piece beside a tipped picture. The kinds that stay flat in those rows: `E_Bank_3` 01 02 04, `E_Bank_4` 01 03 04
+     05, `E_Bank_2/05` and the four jetties. No subset of the ten is free of them: every one of the ten shares a row
+     with a flat kind on some map (`rows.py` of the round's package).
+- **What a next try needs, all three together.** The engine drawing a standing terra kind as its 2003 flat picture at
+  camera step 0 (a flag a kind, since rocks stand at step 0 on purpose); land that shows the ground behind the strip
+  instead of the ground at the same pixel, or a model whose turned views cover what the tipped picture covered; and
+  every kind of a row built, which means twelve more kinds: `E_Bank_2/05` (tried, wrong 21 %), `E_Bank_3/01` (tried,
+  outline 0.63), `E_Bank_3` 02 04, `E_Bank_4` 01 03 04 05 and the four jetties (only fitted). `E_Bank_3/03` (tried,
+  outline 0.776, needs a model in levels) shares no row with the ten.
+- **Station platforms and load boards** (`TerraObjects/USSR/Summer` and `Winter`, `RailwayStationPlatform` and
+  `LoadBoard` 01 02) were built as low slabs and met the kit's aims (outline 0.994 to 0.998, near 5.3 to 8.6, wrong
+  0.6 to 5.9 %). In the Game they were drawn over what stands on them at every camera step: the benches and sheds on
+  a winter platform (Lost Victory), the factory halls on the load boards (Patton's Strike). They are ground that
+  things stand on and stay flat by their nature.
+- **Coasts 08 09 20 21 22 26 and ravines 04 05 10 15 24 32 41** were drawn with TRELLIS.2 (the coasts but 22 and 26
+  on two seeds, ravines 32 and 41 on two entries). By the placing's overlap (limit about 0.62) or by the look at
+  three times the size none came through. Closed for now; not to be drawn again the same way.
+- **Proof that this branch changes no view.** Its difference from main is this section alone. Review PDF with the
+  attempts' pictures and figures: `D:/bk-v2/reviews/terra2_stand_2026-12-09b.pdf`; the list of the 34 with every
+  figure: `D:/bk-v2/audit_fix_20261208/terra2/status.csv`.
 
 ## Damaged and destroyed states cut again from the present intact model (2026-12-09)
 

@@ -58,7 +58,8 @@ The buildings' Blender kit models stay outside the repo. What the Game takes of 
   damaged, `3` destroyed) and quarter turn (`0` to `3`), under `l` the picture for each light index and under `s` the shadow for each,
   with its `size` and its `zero`, the pixel (x, y from the top left) of the object's zero cross. The zero cross is a ground point and may
   lie outside the picture or the shadow, which are cut to their content. A building with winter views holds the states `1w`, `2w`
-  and `3w` too, one for each winter picture its 2003 folder has (`1w.san`, ...), laid out as the others and all or none.
+  and `3w` too, one for each winter picture its 2003 folder has (`1w.san`, ...), laid out as the others; since 2026-12-08 every
+  building with a winter picture holds every one of them.
 - `<path>/<state>_<turn>_l<light>.png`: the picture, 8-bit RGBA at the Game's scale (one pixel a world unit, the 2003 camera), one-bit
   alpha. Turn j is the building turned j times by (x, y) -> (-y, x) (`bk-views` `turnPoint`), turn 0 the view the 2003 picture shows.
   Light index l is the 2003 sun as camera step l sees it: the building is lit as its facing j - l stands in the world under that sun.
@@ -94,9 +95,11 @@ held; a kit view wins over the mesh render and over a hand model.
 
 **Winter.** A building's winter states are laid the same way where its kit views hold them (`1w`, `2w`, `3w`, into the packs
 `<n>w` and `<n>ws` of the same folders, the shadows alone too): since 2026-12-07 the kinds of the first USSR mission
-(`ussr/summer/house12`, `railroadlittlehouse`, `wb/01`, `wb/02`, `wt/01`, `wt/02` and the pillbox `common/summer/dot/01` to `04`).
-A winter view is the building's kit model as it is, with snow put on at render time (the maintainer's pipeline folder
-`winter_20261207`, its README has the steps): per kind of face (level tops, each side's slopes, the ground at the foot) the
+(`ussr/summer/house12`, `railroadlittlehouse`, `wb/01`, `wb/02`, `wt/01`, `wt/02` and the pillbox `common/summer/dot/01` to `04`),
+since 2026-12-08 all 94 buildings that have a 2003 winter picture.
+A winter view is the building's kit model as it is, with snow put on at render time (the maintainer's folder
+`audit_fix_20261208/winter`, a copy of `winter_20261207` with the rollout's rules; its README has the steps and the command
+that makes a state again when its summer model has changed): per kind of face (level tops, each side's slopes, the ground at the foot) the
 share of snow the page's own 2003 winter picture shows on it at turn 0, as soft patches on level faces (of the size the picture's
 patches measure) and streaks down a slope; the snow's tone and grain are the map's snow ground's (since the second round of
 2026-12-07: level snow in the sun is 211, 218, 220 in a picture, which the Game shows as its ground; the grain is the Game's snow
@@ -107,11 +110,24 @@ pillbox) only the snow and the mean tone can be read off it: the walls stay the 
 takes the mean of the sides it shows. No pixel of the picture is laid on the model, and the ground at the foot stays out as in
 summer: the snow around a building is the map's. Faces the sun does not reach are lit by the ground: three lamps without shadows
 shine up from opposite the sun's ground direction, 0.6 of the sun's strength over snow (winter buildings, winter ravines) and 0.2
-over grass (summer ravines, coast cliffs); the spec's "Winter kit views, second round" has the figures. A building without winter views keeps the winter pictures and shadows `side`
-made (composed again on the folder's canvas, which a kit view may widen): the 2003 winter picture on the block mesh, lit for the
-light in `_r<j>_l<j>` and for the 2003 light everywhere else, with the mesh's shadows. That look was the fault of 2026-12-07
-("The bunker does not look natural", "The depot doesn't look right either", "The roof is wrong"), so it is what the remaining
-winter buildings still show until their winter views are made.
+over grass (summer ravines, coast cliffs); the spec's "Winter kit views, second round" has the figures. Those lamps miss a
+face of snow that looks up and away from the sun (a mound's far side, a roof's far slope): such a face gets, without shadow, 0.8
+of level snow's lit share times what the sun's angle takes from it against a level face, so that snow lies on the ground's tone
+at every camera step. Three more rules of the rollout of 2026-12-08, each read off the page's own winter picture: a thing of
+mostly standing faces that is pale all over in it (the water crane) gets that share of a matte white coat on its standing
+faces (rime); the exported views keep the share of their colour that the winter picture has of the summer picture's off the
+snow (0.96 at the median, 0.62 for the watchtower's bleached timber, none for the concrete bunkers' grey ruins, where snow is
+read by lightness and the lights take one tone); a kind of slope the picture shows only a sliver of (under a fifth of the best
+seen kind's pixels) follows the kinds it shows well. The far side's light of the summer views (one lamp without shadow, 0.10 of
+the model's sun, from where the 2003 camera never looks) lights the winter views too. Last, every winter view is graded at
+export where the render's snow mask holds no snow (`wgrade.py`): the ground's lamps and the far light fill the shadows and cast
+none, so the views held 0.82 of the 2003 winter pictures' chroma (0.57 in the darks) and 0.81 of their spread of lightness. One
+curve of lightness for all views takes the darks down and keeps each picture's mean, then the chroma is raised by lightness
+(1.6 at L 25, nothing from L 75), for a state only as far as 1.10 of its own 2003 picture's chroma. The ten buildings of 2026-12-07 keep
+their colours and levels under that grade. The spec's "Winter kit views for every building" has the measures. A building's winter states that
+had no kit view kept the pictures `side` made (the 2003 winter picture on the block mesh): that look was the fault of
+2026-12-07 ("The bunker does not look natural", "The depot doesn't look right either", "The roof is wrong") and no building
+shows it any more.
 
 **Summer.** Since 2026-12-08 every summer view of a building and of the kit props (market stalls, the African mounts, the
 debris heaps, the scarecrows) is rendered with two lights more, both without shadows and fixed in the world with the sun. The
@@ -164,7 +180,7 @@ The editors show the 2003 light.
 To take a new export: replace the folders under `tools/zig/fixtures/bk-views/kit-views/` with the export's (`index.json` and each
 building's `views.json` and PNGs; Git stores the JSON files with CRLF; a winter export adds its `<n>w_*.png` and the winter
 states to the building's `views.json` and leaves the summer files as they are), then run `zig build test-bk-views` (the fixtures
-agree with their `views.json` and with `Data/Buildings`, a building's winter states are all of its 2003 folder's or none),
+agree with their `views.json` and with `Data/Buildings`, every winter picture of a 2003 folder has its winter state),
 `zig build install-all` and the tiers `camera-turn-kit-game-reads-it`,
 `camera-turn-kit-sun-game-reads-it`, `camera-turn-sun-state-game-reads-it`, `camera-turn-kit-editor-reads-it` and
 `resource-editor-auto-bld`. `zig build camera-turn-kit-review` shoots four of the maps at the four camera steps into
