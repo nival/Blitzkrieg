@@ -3329,3 +3329,117 @@ way again. No fixture and no code of that round is in the repository.
 - **Proof that this branch changes no view.** Its difference from main is this section alone. Review PDF with the
   attempts' pictures and figures: `D:/bk-v2/reviews/terra2_stand_2026-12-09b.pdf`; the list of the 34 with every
   figure: `D:/bk-v2/audit_fix_20261208/terra2/status.csv`.
+
+## Damaged and destroyed states cut again from the present intact model (2026-12-09)
+
+The audit of 2026-12-07 (row 11, `state_same_roof`) found that a building that is hit turns into another building:
+the damaged (state 2) and destroyed (state 3) kit model of most pages was cut from an earlier model of the page, not
+from the intact model the page shows today. Page 59 was done by hand on 2026-12-04; this is the same for every page.
+
+- **What was done.** States 2 and 3 of 115 pages (every page with a damaged state under 0.10 of the measure, and the
+  ruin of each) are cut again from the page's present kit model by one resumable batch
+  (`D:/bk-v2/audit_fix_20261208/states/states_batch.py`, its README names every script): the stage's generator on the
+  kit model, the finishing passes of page 59, and repairs by rule found on the way. Adobe roofs keep their tone (the
+  attic floor is darkened only under a pitched roof); a seen wall of a ruin stands in pieces, not in needles; a
+  fitting as wide as the plan is not restored as a clean floor; the debris is tuned to the 2003 picture again on the
+  finished ruin; faces without a material take the inside's dark; spikes of wall and columns of rubble are set down;
+  rubble laid on the ground far behind the plan to cover the 2003 outline is taken away. Six pages have parameters
+  written by hand (134, 170, 158, 40: rust or soot read as broken timber, or a one-piece roof dropped; 38 and 70:
+  the 2003 damaged picture is the intact picture or a grey stand-in, the damaged state is the intact model). No
+  batch failure. Page 70's ruin is not cut again (grey 2003 picture). Every state is rendered in the summer light's
+  two parts (the ground's lamps, the far side's light at 0.10 of the sun), as the intact state is.
+- **The measure.** The audit's `state_same_roof` (of the intact roof's pixels, the share that keeps the intact colour
+  in the damaged view; worst of the four camera steps) over the fixtures, before against after: damaged summer states
+  under 0.10: 115 of 194 before, 2 after; median 0.075 to 0.386. The two: page 40 e_chapel_1, 0.018 (the roof is the
+  intact roof in shape and place, 0.98 of what lies on the intact surface is in its material; the 2003 damaged picture
+  shows the whole roof sooted darker, so no pixel keeps the colour) and page 141 house06, 0.097 (the 2003 damaged
+  picture shows the roof fallen in). The 79 damaged states of the other pages are unchanged. A ruin keeps no roof:
+  the measure is under 0.10 on all ruins before and after and judges nothing there. The ruins are judged from the
+  saved models instead (`check_state.py`): 114 of 115 are cut from the present kit model, and the middle of the
+  walls' plan lies within 2 units of the intact walls' on 104 of 115.
+- **Tests.** `zig build bk-views test-bk-views -j6` exit 0 on Windows x64 with main merged in. No test was added:
+  the proof is the measure over the tracked views (`measure_states.py`, run outside the repo). The Map Editor and
+  Resource Editor tiers and the camera turn Game tiers were not run here; macOS and Linux are CI's.
+- **Seen in the Game** (Windows x64 debug, the main checkout's Game; before with the installed mod, after with a
+  scratch copy that holds the new folders of the 23 kinds the tours show; the four camera steps at each place;
+  each damaged building found in the shot by its mod picture, counted where the agreement is 0.8 or more, and the
+  measure taken in the shot): `Allies/Italy/Italy` (seven places, 84 shots) under 0.10: 122 of 130 before, 23 of 126
+  after, median 0.019 to 0.231, ten kinds; `German/Kharkov43` (two places, 24 shots) 11 of 13 to 0 of 13, median
+  0.085 to 0.404, three kinds; `Tutorial/tutorial6` (four places, 48 shots) 48 of 52 to 9 of 51, median 0.062 to
+  0.285, ten kinds. By kind on Italy: E_House05_3 0.012 to 0.476, E_House12_3 0.012 to 0.217, E_FrenchShed02 0.028
+  to 0.319; on Kharkov: Barracks 0.093 to 0.434, HouseBig 0.084 to 0.193. Review PDF, one sheet a page, before
+  beside now beside the 2003 picture: `D:/bk-v2/reviews/states_cut_from_intact_2026-12-09d.pdf`.
+- **Not done, not looked at.** Ruins match the 2003 ruin picture less than before: a wall the page's camera sees
+  stands only as high as the ruin's picture is still the intact picture, so walls that stand high and broken in 2003
+  are stubs, and the rubble that covered their pixels from far behind is gone. Against the 2003 picture the ruins'
+  outline went from 0.958 to 0.928 (median), uncovered pixels from 0.3 to 3.3 per cent, and 5 of 115 ruins pass all
+  five limits of the gate where 72 did; the damaged states are as before (outline 0.963 to 0.968). Building the high
+  broken walls from the intact walls is the next step. The ruins of the three water towers (pages 20, 21, 190) are
+  the generator's alone. Single buildings in the Game stay under 0.10 where the kind's median is far over it (23 on
+  Italy, 9 on tutorial 6, for example E_House05_3 at 0.002 at one place and 0.47 at the others): not looked at one
+  by one. `check_state.py` counts structural straight lines as breaks (28 damaged states and 58 ruins over its limit)
+  and was not checked page by page. The winter states 2w and 3w are not made here: the winter package makes them
+  from these models. Ruins were looked at on contact sheets from the page's own side, not each from four sides. The
+  destroyed states were not measured in the Game by a figure of their own (the roof measure says nothing there).
+
+## Ruins with high broken walls and rooms, second round of the states (2026-12-09)
+
+The first round was not merged: its ruins matched the 2003 ruin picture far less than the earlier ones (5 of 115
+passing the gate where 72 did). The maintainer then judged the ruins in the Game on `USSR/Stalingrad`: "The buildings
+only have outer walls which feels unnatural for buildings. Can you add rooms and corridors to the destroyed models."
+
+- **High broken walls.** Where the 2003 ruin picture shows wall and the intact model has a wall on that line of
+  sight, the intact wall stands again, column by column down to the ground, in its own material with its windows
+  and doors; the inner half of each column takes the inside's colour read off the 2003 ruin. Gables under a roof
+  line, chimneys and the fittings of walls that stand again come back the same way; a cell between higher
+  neighbours is closed. No rubble is laid behind the building. A needle rule (a tooth stands at most three times
+  its width over its neighbours) and a pass that removes pieces hanging with no wall keep the ruin sound from all
+  four camera steps; they cost covered pixels on the 2003 side.
+- **Rooms** (`states_rooms.py`, by rule from the intact model, no hand work). Kind by the page's name and size: no
+  rooms for water towers and tanks; one room for churches, chapels, factory halls, sheds, storehouses, warehouses,
+  substations and for houses shorter than 1.6 storey heights; cross walls every 2.5 storey heights for barracks,
+  railway stations, jetty buildings and `wb`; other houses get rooms in a row (short or one-storey houses) or a
+  corridor along the long axis with rooms on both sides. Storeys are counted from the rows of windows. A partition
+  is moved off windows and doors or left out, stands only inside the plan, is broken with a ragged top, starts at
+  0.6 of the outer walls beside it, has doorways and gaps, and every column is lowered until it lies inside the 2003
+  ruin's outline. Buildings with storeys get beam stubs and slab pieces at storey height on walls still that high;
+  rubble lies at the partitions' feet inside the plan. Plaster colour is read off the 2003 ruin, with bare brick
+  patches by a noise mask. Where rooms cost a gate limit they are lowered (0.5, 0.25) or left out. The damaged state
+  gets the same plan under the eaves, seen only through its holes.
+- **Counts.** Rooms in 78 ruins (corridor 42, rooms in a row 24, cross walls 12) and 77 damaged states (page 176
+  left out: colour). No rooms on 37 pages: kinds without (20, 21, 38, 122, 123, 190), halls (40, 52 to 57, 83 to
+  85, 87, 88, 124, 130 to 134, 161 to 164, 189), one room (158, 159), no free place between openings or only a heap
+  (14, 15, 100, 135, 138, 141). Of the 78 ruins, 37 passed the gate without rooms and 40 pass with them (page 65
+  by its earlier ruin coming back).
+- **The gate against the 2003 ruin** (114 ruins cut again; before the package against now): passing all five limits
+  72 to 63; outline median 0.958 to 0.9515; uncovered pixels 0.27 to 0.44 per cent, over 1 per cent on 19 ruins (2
+  before); colour 5.0 to 7.1; tones 11 to 11; grain 0.83 to 0.81. The targets set for this round (72 passing,
+  outline 0.958) are not reached. Passed before and fail now, 18: uncovered pixels on 40, 43, 132, 161, 180; grain
+  and uncovered pixels on 44, 76, 88, 158, 186; grain on 56, 81, 124, 137, 185; 69 (tones, grain, uncovered), 147
+  (tones, grain), 187 (colour, tones). 27 pages keep their earlier ruin, which under the two-part light passes all
+  limits or is no worse on every count, and are therefore not cut from the present intact model: 20, 49, 54, 60,
+  61, 65, 66, 67, 73, 75, 77, 79, 87, 119, 122, 123, 130, 131, 136, 137, 138, 142, 144, 148, 159, 189, 190.
+- **Damaged states.** Roof coverings are dark from below (they were seen sunlit through the holes). 38 pass all five
+  limits (47 before the package, 36 after the first round). Those that fail on colour or tones carry the intact
+  colours where the 2003 damaged picture is sooted (the wanted change); those that fail on grain are smoother than
+  the pock-marked 2003 picture, or their intact view has the same shortfall; 87, 88 and 160 leave debris at the foot
+  uncovered. `state_same_roof` under 0.10 on 2 states as before (40 and 141), median 0.395.
+- **Tests.** `zig build bk-views test-bk-views -j6` exit 0 on Windows x64. No test was added. The Map Editor,
+  Resource Editor and camera turn Game tiers were not run here; macOS and Linux are CI's.
+- **Seen in the Game** (Windows x64 debug, the main checkout's Game with a scratch copy of the mod holding the new
+  folders of 38 kinds; four camera steps a place). Damaged buildings found in the shots, the roof measure under
+  0.10, before the package against now: `Allies/Italy/Italy` 122 of 130 to 18 of 124, median 0.019 to 0.356;
+  `German/Kharkov43` 11 of 14 to 0 of 14, median 0.087 to 0.417; `Tutorial/tutorial6` 49 of 55 to 10 of 53, median
+  0.062 to 0.314. Rooms and floor beams were looked at in the shots of `Multiplayer/Barrikady` (summer, the USSR
+  town houses of Stalingrad) and `Multiplayer/uferstrasse` (60 shots each). `USSR/Stalingrad/Stalingrad` shows the
+  winter views, which the winter package makes from these models: the 45 shots taken there do not judge the rooms.
+  Review PDF, twelve sheets of ruins from four camera steps without and with rooms first:
+  `D:/bk-v2/reviews/states_cut_from_intact_2026-12-09e.pdf`.
+- **Not done, not looked at.** The gate targets above. Thin dark strips of the walls' inner halves remain on pages
+  44, 99, 119 and 180, and a plain pale slab on 180's far side. The ruins' grain was not raised (a stain on standing
+  walls was tried and moved no figure). On low heaps the rooms are a few stubs and hardly seen. The single damaged
+  buildings that stay under 0.10 in the Game while their kind's median is far above were looked at on a sheet of
+  crops: they are the same models, cut by the screen's upper edge or standing behind a neighbour or a tree, so the
+  measure's roof half is mostly not the building. The structural check does not tell the 27 kept earlier ruins from
+  cut ones. The ruins with rooms were not each looked at from four sides (twelve were); the rooms were not measured
+  in the Game by a figure. The winter states 2w and 3w with rooms are the winter package's to make.
