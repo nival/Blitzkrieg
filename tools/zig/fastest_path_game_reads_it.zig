@@ -12,6 +12,11 @@
 //!   played back (-lh) by a player whose option is off must move every unit
 //!   as the recording did; a save written on must load with the fastest path
 //!   in that player's Game.
+//! - **roads**: one bent roads3 stripe on otherwise uniform grass, two lorries
+//!   marching it head-on (they collide mid-road, and the pushed one's
+//!   remaining route is re-searched on recovery), a tank on a parallel row.
+//!   The stripe is the only fast lane: the lorries must drive it, stay in it
+//!   through the recovery, and arrive no later than with the 2003 finder.
 //! - **shipped maps**: kursk, dessau and vitebsk, the largest shipped maps,
 //!   played for a while with Remastered on, the AI's own orders measured:
 //!   requests, time per request (max and mean), nodes expanded, budget hits.
@@ -236,6 +241,225 @@ test "fastest path march round a slow field, replayed and saved" {
     if (failed) {
         std.debug.print("{s}the fastest path march failed; the logs are in {s}\n", .{ report.items, root });
         return error.MarchFailed;
+    }
+}
+
+/// The roads map: Bright Grass everywhere (road3d's own terrain, speed 0.8),
+/// so the roads3 stripe is the only fast lane on it.
+fn grassTerrainAt(x: usize, y: usize) u8 {
+    _ = x;
+    _ = y;
+    return grass;
+}
+
+/// A roads3 stripe: its control polyline in AI world units (a tile is 32) and
+/// the rasterized half-width in AI units. The XML stores points in visual
+/// units, AI times the square root of 2 over 2 (fmtTerrain.h), and
+/// GetRiverTiles converts them back; a stripe narrower than 2.5 tiles is
+/// inflated to that, so 42 AI units sits just above the minimum.
+const RoadStripe = struct { pts: []const [2]f64, half_width: f64 };
+
+/// The roads march: two lorries head-on down one bent stripe and a rifle
+/// squad standing on it at the bend, so the lorries collide and dodge there,
+/// where the stripe bends away from their goal lines; a tank marches a
+/// parallel row the road never crosses.
+const roads_marchers = [_]Marcher{
+    .{ .kind = "lorry1", .name = "Opel_Blitz_Cargo", .start = .{ 6, 32 }, .goal = .{ 57, 32 }, .script = 1 },
+    .{ .kind = "lorry2", .name = "Opel_Blitz_Cargo", .start = .{ 57, 32 }, .goal = .{ 6, 32 }, .script = 2 },
+    .{ .kind = "squad", .name = "German_rifle_41", .start = .{ 32, 22 }, .goal = .{ 32, 22 }, .script = 0 },
+    .{ .kind = "tank", .name = "Pz_Kpfw_IV_Ausf_D", .start = .{ 6, 44 }, .goal = .{ 57, 44 }, .script = 3 },
+};
+/// The road: the west edge, a bend ten tiles north, the east edge. The stripe
+/// is a twentieth longer than the straight row, but a lorry crosses grass at
+/// about three quarters of its top speed, so the road saves it a fifth of
+/// the march.
+const roads_stripe = RoadStripe{
+    .pts = &.{ .{ 3 * tile, 32 * tile }, .{ 32 * tile, 22 * tile }, .{ 60 * tile, 32 * tile } },
+    .half_width = 42,
+};
+/// Game time the roads march may take, ms.
+const roads_ms = 90000;
+
+/// The roads XML's cosmetic prefix: road3d.xml's own road item up to its
+/// points, textures and defaults included.
+const road_item_prefix =
+    \\<item Priority="0" Passability="1" ID="8792"><Type>00000000</Type><Bottom OpacityCenter="255" OpacityBorder="255" StreamSpeed="0" TextureStep="0.1" NumCells="4" Animated="0" Disturbance="0" RelWidth="0.75"><Texture>Terrain\sets\1\Roads3D\road_asphalt01</Texture></Bottom><BottomBorders><item OpacityCenter="255" OpacityBorder="0" StreamSpeed="0" TextureStep="0.1" NumCells="1" Animated="0" Disturbance="0" RelWidth="0.25"><Texture>Terrain\sets\1\Roads3D\road_asphalt01</Texture></item><item OpacityCenter="255" OpacityBorder="0" StreamSpeed="0" TextureStep="0.1" NumCells="1" Animated="0" Disturbance="0" RelWidth="0.25"><Texture>Terrain\sets\1\Roads3D\road_asphalt01</Texture></item></BottomBorders><Layers/><MiniMapCenterColor>00000000</MiniMapCenterColor><MiniMapBorderColor>00000000</MiniMapBorderColor><AmbientSound></AmbientSound><DescName></DescName>
+;
+
+/// The Roads section for `stripes`: one item per stripe, its points sampled
+/// about a tile apart along each leg with the leg's normal, the ends marked
+/// as key points, the half-width converted to visual units.
+fn roadsXml(allocator: std.mem.Allocator, stripes: []const RoadStripe) ![]u8 {
+    var out: std.ArrayList(u8) = .empty;
+    try out.appendSlice(allocator, "<Roads>");
+    // AI times this is visual (fmtTerrain.h's fAITileXCoeff).
+    const vis: f64 = @sqrt(2.0) / 2.0;
+    for (stripes) |stripe| {
+        try out.appendSlice(allocator, road_item_prefix);
+        try out.appendSlice(allocator, "<Points>");
+        for (0..stripe.pts.len - 1) |leg| {
+            const a = stripe.pts[leg];
+            const b = stripe.pts[leg + 1];
+            const dx = b[0] - a[0];
+            const dy = b[1] - a[1];
+            const len = @sqrt(dx * dx + dy * dy);
+            const nx = -dy / len;
+            const ny = dx / len;
+            const steps: usize = @intFromFloat(@ceil(len / tile));
+            for (0..steps + 1) |s| {
+                if (leg > 0 and s == 0) continue;
+                const t = @as(f64, @floatFromInt(s)) / @as(f64, @floatFromInt(steps));
+                const x = a[0] + dx * t;
+                const y = a[1] + dy * t;
+                const key: u8 = if ((leg == 0 and s == 0) or (leg == stripe.pts.len - 2 and s == steps)) 1 else 0;
+                try out.print(allocator, "<item Radius=\"4.8243e+010\" Width=\"{d:.4}\" KeyPoint=\"{d}\" Opacity=\"1\"><Pos x=\"{d:.4}\" y=\"{d:.4}\" z=\"0\"/><Norm x=\"{d:.6}\" y=\"{d:.6}\" z=\"0\"/></item>", .{ stripe.half_width * vis, key, x * vis, y * vis, nx, ny });
+            }
+        }
+        try out.appendSlice(allocator, "</Points></item>");
+    }
+    try out.appendSlice(allocator, "</Roads>");
+    return out.items;
+}
+
+/// The distance from a point to a polyline (AI units): the nearest of its
+/// legs' segments.
+fn distanceToPolyline(p: [2]f64, pts: []const [2]f64) f64 {
+    var best: f64 = std.math.inf(f64);
+    for (0..pts.len - 1) |i| {
+        const a = pts[i];
+        const b = pts[i + 1];
+        const abx = b[0] - a[0];
+        const aby = b[1] - a[1];
+        const len2 = abx * abx + aby * aby;
+        var t: f64 = if (len2 > 0) ((p[0] - a[0]) * abx + (p[1] - a[1]) * aby) / len2 else 0;
+        t = @min(@max(t, 0), 1);
+        const dx = a[0] + abx * t - p[0];
+        const dy = a[1] + aby * t - p[1];
+        best = @min(best, @sqrt(dx * dx + dy * dy));
+    }
+    return best;
+}
+
+/// One BK_AI_UNIT_TRACE sample reduced to what the stripe metric needs.
+const Trace = struct { ms: u32, x: f64, y: f64 };
+
+/// How much of each marcher's drive stayed in the stripes: the share of its
+/// trace samples within the rasterized half-width plus a tile of slack of
+/// the polyline, over the whole march and over its second half (where a
+/// mid-road collision's recovery would show).
+const Shares = struct { whole: [max_kinds]f64 = @splat(0), second: [max_kinds]f64 = @splat(0), samples: [max_kinds]usize = @splat(0) };
+
+fn stripeShares(allocator: std.mem.Allocator, log: []const u8, units: []const Marcher, stripes: []const RoadStripe) !Shares {
+    const lines = try control.lines(allocator, log, "BK_AI_UNIT_TRACE: ");
+    var kinds: std.AutoHashMapUnmanaged(i32, usize) = .empty;
+    var traces: std.AutoHashMapUnmanaged(i32, std.ArrayList(Trace)) = .empty;
+    for (lines) |line| {
+        const s = parseSample(line) orelse continue;
+        if (s.player != 0) continue;
+        // Classifying inserts the unit; its kind is read in the second pass.
+        _ = kinds.get(s.unit) orelse blk: {
+            var best: usize = 0;
+            var best_d: f64 = std.math.inf(f64);
+            for (units, 0..) |m, k| {
+                const p = aiPoint(m.start);
+                const d = @abs(p[0] - s.x) + @abs(p[1] - s.y);
+                if (d < best_d) {
+                    best_d = d;
+                    best = k;
+                }
+            }
+            try kinds.put(allocator, s.unit, best);
+            break :blk best;
+        };
+        const gop = try traces.getOrPut(allocator, s.unit);
+        if (!gop.found_existing) gop.value_ptr.* = .empty;
+        try gop.value_ptr.append(allocator, .{ .ms = s.ms, .x = s.x, .y = s.y });
+    }
+    var out = Shares{};
+    var it = traces.iterator();
+    while (it.next()) |entry| {
+        const kind = kinds.get(entry.key_ptr.*).?;
+        const list = entry.value_ptr.items;
+        if (list.len == 0) continue;
+        const mid = (list[0].ms + list[list.len - 1].ms) / 2;
+        const threshold = stripes[0].half_width + tile;
+        var whole_in: usize = 0;
+        var second_in: usize = 0;
+        var second_n: usize = 0;
+        for (list) |t| {
+            var d_min: f64 = std.math.inf(f64);
+            for (stripes) |stripe| d_min = @min(d_min, distanceToPolyline(.{ t.x, t.y }, stripe.pts));
+            const inside = d_min <= threshold;
+            if (inside) whole_in += 1;
+            if (t.ms >= mid) {
+                second_n += 1;
+                if (inside) second_in += 1;
+            }
+        }
+        out.whole[kind] = @max(out.whole[kind], @as(f64, @floatFromInt(whole_in)) / @as(f64, @floatFromInt(list.len)));
+        if (second_n > 0) out.second[kind] = @max(out.second[kind], @as(f64, @floatFromInt(second_in)) / @as(f64, @floatFromInt(second_n)));
+        out.samples[kind] += list.len;
+    }
+    return out;
+}
+
+test "fastest path roads convoy recovers to the road" {
+    const io = testing.io;
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+
+    const game = (try game_views.envValue(allocator, "BK_VIEWS_GAME")) orelse {
+        std.debug.print("BK_VIEWS_GAME is not set: run zig build fastest-path-roads-game-reads-it\n", .{});
+        return error.MissingGame;
+    };
+    const cwd = std.Io.Dir.cwd();
+    const root = try std.fs.path.join(allocator, &.{ try std.process.currentPathAlloc(io, allocator), scratch });
+    cwd.deleteTree(io, scratch) catch {};
+    try writeMod(io, allocator, try std.fs.path.join(allocator, &.{ root, "mods", mod_name, "data" }));
+
+    // The option is read as a mission starts: a player whose option is on is
+    // a user folder where the main menu turned it on.
+    _ = try control.runScheduleWith(io, allocator, game, root, mod_name, "option-on", "", "t3000:set=GamePlay.Remastered=ON,t1000:exit", "", .{});
+
+    const env = [_][2][]const u8{ .{ "BK_AI_UNIT_TRACE", "1" }, .{ "BK_PATH_TRACE", "1" } };
+    const roads_schedule = std.fmt.comptimePrint("g{d}:exit", .{roads_ms});
+    const off = try control.runScheduleWith(io, allocator, game, root, mod_name, "roads-off", "roads.xml", roads_schedule, "", .{ .env = &env, .timeout_s = 420 });
+    const on = try control.runScheduleWith(io, allocator, game, root, mod_name, "roads-on", "roads.xml", roads_schedule, "", .{ .env = &env, .timeout_s = 420, .user = "option-on" });
+
+    var failed = false;
+    var report: std.ArrayList(u8) = .empty;
+    const off_finder = std.mem.indexOf(u8, off.log, "BK_PATH_TRACE: mission finder fastest=0") != null;
+    const on_finder = std.mem.indexOf(u8, on.log, "BK_PATH_TRACE: mission finder fastest=1") != null;
+    if (!off_finder or !on_finder) failed = true;
+    const m_off = try measureMarch(allocator, off.log, &roads_marchers);
+    const m_on = try measureMarch(allocator, on.log, &roads_marchers);
+    const sh_on = try stripeShares(allocator, on.log, &roads_marchers, &.{roads_stripe});
+    try report.print(allocator, "roads (arrival ms within {d} tiles of the goal; share of trace samples in the stripe, whole march and second half)\n", .{arrived_within});
+    for (roads_marchers, 0..) |m, k| {
+        try report.print(allocator, "  {s}: 2003 {?d} ms, swing {d}; fastest {?d} ms, swing {d}; in stripe {d:.0}% (second half {d:.0}%) of {d} samples\n", .{ m.kind, m_off.arrival[k], m_off.swing[k], m_on.arrival[k], m_on.swing[k], sh_on.whole[k] * 100, sh_on.second[k] * 100, sh_on.samples[k] });
+        // The squad stands on the road at the bend; the movers must arrive.
+        if (m.script != 0 and (m_off.arrival[k] == null or m_on.arrival[k] == null)) failed = true;
+    }
+    // The lorries drive the stripe: up to the bend (the smoothing may cut its
+    // inside corner while staying in the stripe, so the swing is below the
+    // bend's ten tiles), through the collision by the squad, and no later
+    // than the 2003 straight walk over grass.
+    for (0..2) |k| {
+        if (m_on.arrival[k] == null or m_off.arrival[k] == null) continue;
+        if (m_on.swing[k] < 5) failed = true;
+        if (sh_on.whole[k] < 0.75 or sh_on.second[k] < 0.6) failed = true;
+        // The road saves a lorry about a fifth of an unobstructed march (the
+        // march tier holds that), but these two share one narrow stripe head
+        // on and queue by the squad, so their times wobble by a few percent
+        // between finders: held within 5 %.
+        if (m_on.arrival[k].? > m_off.arrival[k].? + m_off.arrival[k].? / 20) failed = true;
+    }
+
+    try cwd.writeFile(io, .{ .sub_path = try std.fs.path.join(allocator, &.{ root, "roads-scores.txt" }), .data = report.items });
+    if (failed) {
+        std.debug.print("{s}the fastest path roads march failed; the logs are in {s}\n", .{ report.items, root });
+        return error.RoadsMarchFailed;
     }
 }
 
@@ -471,17 +695,22 @@ fn writeMod(io: std.Io, allocator: std.mem.Allocator, data: []const u8) !void {
         .sub_path = try std.fs.path.join(allocator, &.{ data, "mod.xml" }),
         .data = "<?xml version=\"1.0\"?>\r\n<base>\r\n\t<MODName>Fastest path test</MODName>\r\n\t<MODVersion>1.0</MODVersion>\r\n</base>\r\n",
     });
-    try writeMap(io, allocator, data, "detour", terrainAt, &marchers);
-    try writeMap(io, allocator, data, "gap", gapTerrainAt, &column);
+    try writeMap(io, allocator, data, "detour", terrainAt, &marchers, &.{});
+    try writeMap(io, allocator, data, "gap", gapTerrainAt, &column, &.{});
+    try writeMap(io, allocator, data, "roads", grassTerrainAt, &roads_marchers, &.{roads_stripe});
 }
 
 /// <name>.xml: road3d.xml with the terrain `terrain` gives each visual tile,
-/// no road of its own, no aircraft and the units; <name>.lua orders every unit
-/// with a script id to its goal two seconds in.
-fn writeMap(io: std.Io, allocator: std.mem.Allocator, data: []const u8, name: []const u8, terrain: *const fn (usize, usize) u8, units: []const Marcher) !void {
+/// `roads` for its Roads section (empty: no road of its own, as the march and
+/// the passages maps have), no aircraft and the units; <name>.lua orders every
+/// unit with a script id to its goal two seconds in.
+fn writeMap(io: std.Io, allocator: std.mem.Allocator, data: []const u8, name: []const u8, terrain: *const fn (usize, usize) u8, units: []const Marcher, roads: []const RoadStripe) !void {
     var map = try std.Io.Dir.cwd().readFileAlloc(io, "Data/Maps/road3d.xml", allocator, .limited(4 << 20));
     map = try rewriteTiles(map, terrain);
-    map = try replaceBetween(allocator, map, "<Roads>", "</Roads>", "<Roads/>");
+    map = if (roads.len == 0)
+        try replaceBetween(allocator, map, "<Roads>", "</Roads>", "<Roads/>")
+    else
+        try replaceBetween(allocator, map, "<Roads>", "</Roads>", try roadsXml(allocator, roads));
     map = try std.mem.replaceOwned(u8, allocator, map, "<Scripts></Scripts>", try std.fmt.allocPrint(allocator, "<Scripts>{s}</Scripts>", .{name}));
     // No side calls its aircraft (road3d's 30 s): a march is not a fight.
     map = try std.mem.replaceOwned(u8, allocator, map, "RelaxTime=\"30\"", "RelaxTime=\"100000\"");

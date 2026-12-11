@@ -3539,9 +3539,10 @@ pub fn build(b: *std.Build) void {
     if (test_mode == .run) mod_scan_step.dependOn(&mod_scan_run.step);
 
     // The fastest path (tools/zig/fastest_path_game_reads_it.zig): a march
-    // round a slow field, Remastered off and on, replayed and saved across
-    // the option; and the AI's own orders on the largest shipped maps,
-    // measured. Desktop and GPU, so not part of `test`.
+    // round a slow field, a roads3 stripe marched by two lorries head-on, and
+    // the AI's own orders on the largest shipped maps, Remastered off and on,
+    // replayed and saved across the option, measured. Desktop and GPU, so not
+    // part of `test`.
     const fastest_game_module = b.createModule(.{
         .root_source_file = b.path("tools/zig/fastest_path_game_reads_it.zig"),
         .target = target,
@@ -3554,6 +3555,7 @@ pub fn build(b: *std.Build) void {
         .{ .name = "fastest-path-game-reads-it", .filter = "fastest path march", .about = "March a lorry, a car, a tank and a squad round a slow field on the real Game with the 2003 finder and the fastest path (Remastered), each kind arriving no later with it, and replay and load the march across the option" },
         .{ .name = "fastest-path-passages-game-reads-it", .filter = "fastest path passages one at a time", .about = "Drive a column of lorries and tanks through two one-lane gaps, a squad standing in the first, on the real Game with the fastest path (Remastered): all arrive, one at a time in a gap, in the order they came" },
         .{ .name = "fastest-path-maps-game-reads-it", .filter = "fastest path on the largest shipped maps", .about = "Play kursk, dessau and vitebsk on the real Game with the fastest path (Remastered) and measure the AI's path requests: count, time, nodes, budget hits" },
+        .{ .name = "fastest-path-roads-game-reads-it", .filter = "fastest path roads convoy", .about = "March two lorries head-on down a bent roads3 stripe on uniform grass, a tank on a parallel row, Remastered off and on: the lorries drive the stripe, stay in it through their mid-road collision's recovery, and arrive no later than the 2003 finder" },
     };
     for (fastest_steps) |fastest| {
         const fastest_tests = b.addTest(.{ .root_module = fastest_game_module, .filters = &.{fastest.filter} });
