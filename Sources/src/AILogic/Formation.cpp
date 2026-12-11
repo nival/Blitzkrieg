@@ -144,9 +144,9 @@ bool CFormationCenter::SendAlongPath( IStaticPath *_pStaticPath, const CVec2 &vS
 	{
 		pStaticPath = _pStaticPath;
 		if ( theStaticMap.IsPointInside( pStaticPath->GetFinishPoint() + vShift ) )
-			return pSmoothPath->Init( this, new CStandartPath( GetBoundTileRadius(), GetAIClass(), pThePathFinder, pStaticPath, center, pStaticPath->GetFinishPoint() + vShift, GetLastKnownGoodTile() ), Size() > 1 );
+			return pSmoothPath->Init( this, new CStandartPath( GetBoundTileRadius(), GetAIClass(), pThePathFinder, pStaticPath, center, pStaticPath->GetFinishPoint() + vShift, GetLastKnownGoodTile(), GetPassability() ), Size() > 1 );
 		else
-			return pSmoothPath->Init( this, new CStandartPath( GetBoundTileRadius(), GetAIClass(), pThePathFinder, pStaticPath, center, pStaticPath->GetFinishPoint(), GetLastKnownGoodTile() ), Size() > 1 );
+			return pSmoothPath->Init( this, new CStandartPath( GetBoundTileRadius(), GetAIClass(), pThePathFinder, pStaticPath, center, pStaticPath->GetFinishPoint(), GetLastKnownGoodTile(), GetPassability() ), Size() > 1 );
 	}
 	
 	return false;

@@ -10,6 +10,7 @@ int SGroupPathInfo::operator&( IStructureSaver &ss )
 	saver.Add( 3, &nSubGroup );
 	saver.Add( 4, &cTileSize );
 	saver.Add( 5, &aiClass );
+	saver.Add( 6, &nUnitPass );
 
 	return 0;
 }

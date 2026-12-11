@@ -9,11 +9,17 @@ struct SGroupPathInfo
 {
 	DECLARE_SERIALIZE;
 public:
+	SGroupPathInfo() : pPath( 0 ), pPathFinder( 0 ), nSubGroup( -1 ), cTileSize( 0 ), aiClass( 0 ), nUnitPass( 1024 ) { }
 	CPtr<IStaticPath> pPath;
 	CPtr<IStaticPathFinder> pPathFinder;
 	int nSubGroup;
 	BYTE cTileSize;
 	BYTE aiClass;
+	// The unit's own passability in InitWeights' fixed point: two units of
+	// one class and bound radius but different off-road speed must not share
+	// one big path when the fastest path weighs the terrain by it. A save
+	// without this chunk leaves it at 1024 (all terrain equal).
+	int nUnitPass;
 };
 class CAICommand : public IRefCount
 {

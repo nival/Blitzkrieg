@@ -205,8 +205,8 @@ void CStandartPath::InitByStaticPath( IStaticPath *_pStPath, const CVec2 &_start
 
 	CalculateNewPath( true );
 }
-CStandartPath::CStandartPath( const int _nBoundTileRadius, const BYTE _aiClass, IStaticPathFinder *_pPathFinder, interface IStaticPath *_pStPath, const CVec2 &startPoint, const CVec2 &finishPoint, const SVector &_lastKnownGoodTile )
-: nBoundTileRadius( _nBoundTileRadius ), aiClass( _aiClass ), pPathFinder( _pPathFinder ), lastKnownGoodTile( _lastKnownGoodTile )
+CStandartPath::CStandartPath( const int _nBoundTileRadius, const BYTE _aiClass, IStaticPathFinder *_pPathFinder, interface IStaticPath *_pStPath, const CVec2 &startPoint, const CVec2 &finishPoint, const SVector &_lastKnownGoodTile, const float _fUnitPassability )
+: nBoundTileRadius( _nBoundTileRadius ), aiClass( _aiClass ), pPathFinder( _pPathFinder ), lastKnownGoodTile( _lastKnownGoodTile ), fUnitPassability( _fUnitPassability )
 {
 	InitByStaticPath( _pStPath, startPoint, finishPoint );
 }
@@ -214,6 +214,10 @@ void CStandartPath::RecoverState( const CVec2 &point, const SVector &_lastKnownG
 {
 	lastKnownGoodTile = _lastKnownGoodTile;
 	pPathFinder->SetPathParameters( nBoundTileRadius, aiClass, 0, point, finishPoint, SConsts::INFINITY_PATH_LIMIT, true, lastKnownGoodTile );
+	// SetPathParameters reset the finder's passability to 1; this re-searches
+	// the whole remaining way, so it must weigh the roads like the big path
+	// did (the small-path hops stay neutral by design).
+	pPathFinder->SetUnitPassability( fUnitPassability );
 	pPathFinder->CalculatePathWOCycles();
 	pPathFinder->SmoothPath();
 

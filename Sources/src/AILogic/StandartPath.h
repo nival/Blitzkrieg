@@ -52,6 +52,12 @@ class CStandartPath : public IPath
 	enum { ENPathPoints = 2 * SAIConsts::MAX_LENGTH_OF_SMALL_PATH+1 };
 	SVector pathPoints[ENPathPoints + 2 * SAIConsts::MAX_LENGTH_OF_SMALL_PATH];
 	SVector lastKnownGoodTile;
+	// The unit's own speed off roads (its fPassability), kept for
+	// RecoverState's re-search of the whole remaining way: SetPathParameters
+	// puts the finder's passability back to 1, and the small paths weigh every
+	// terrain the same by design, but a recovered long search must weigh the
+	// roads like the big path did.
+	float fUnitPassability;
 	
 	std::vector<SVector> insertedTiles;
 	int nInsertedTiles;
@@ -65,8 +71,8 @@ class CStandartPath : public IPath
 
 	static const BYTE GetNextPos( BYTE n ); 
 public:
-	CStandartPath() : pStPath( 0 ), pPathFinder( 0 ) { }
-	CStandartPath( const int nBoundTileRadius, const BYTE aiClass, interface IStaticPathFinder *pPathFinder, interface IStaticPath *pStaticPath, const CVec2 &startPoint, const CVec2 &finishPoint, const SVector &lastKnownGoodTile );
+	CStandartPath() : pStPath( 0 ), pPathFinder( 0 ), fUnitPassability( 1.0f ) { }
+	CStandartPath( const int nBoundTileRadius, const BYTE aiClass, interface IStaticPathFinder *pPathFinder, interface IStaticPath *pStaticPath, const CVec2 &startPoint, const CVec2 &finishPoint, const SVector &lastKnownGoodTile, const float fUnitPassability );
 
 	virtual const CVec2& GetStartPoint() const { return startPoint; }
 	virtual const CVec2& GetFinishPoint() const { return finishPoint; }	

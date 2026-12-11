@@ -365,9 +365,9 @@ bool CPathUnit::SendAlongPath( IStaticPath *pStaticPath, const CVec2 &vShift, bo
 			else
 			{				
 				if ( theStaticMap.IsPointInside( pStaticPath->GetFinishPoint() + vShift ) )
-					bResult = GetSmoothPath()->Init( pOwner, new CStandartPath( pOwner->GetBoundTileRadius(), GetAIClass(), pPathFinder, pStaticPath, placement.center, pStaticPath->GetFinishPoint() + vShift, GetLastKnownGoodTile() ), !pOwner->GetStats()->IsInfantry() && bSmoothTurn );
+					bResult = GetSmoothPath()->Init( pOwner, new CStandartPath( pOwner->GetBoundTileRadius(), GetAIClass(), pPathFinder, pStaticPath, placement.center, pStaticPath->GetFinishPoint() + vShift, GetLastKnownGoodTile(), pOwner->GetPassability() ), !pOwner->GetStats()->IsInfantry() && bSmoothTurn );
 				else
-					bResult = GetSmoothPath()->Init( pOwner, new CStandartPath( pOwner->GetBoundTileRadius(), GetAIClass(), pPathFinder, pStaticPath, placement.center, pStaticPath->GetFinishPoint(), GetLastKnownGoodTile() ), !pOwner->GetStats()->IsInfantry() && bSmoothTurn );
+					bResult = GetSmoothPath()->Init( pOwner, new CStandartPath( pOwner->GetBoundTileRadius(), GetAIClass(), pPathFinder, pStaticPath, placement.center, pStaticPath->GetFinishPoint(), GetLastKnownGoodTile(), pOwner->GetPassability() ), !pOwner->GetStats()->IsInfantry() && bSmoothTurn );
 			}
 
 			pCurCollision = new CFreeOfCollisions( this, 0 );

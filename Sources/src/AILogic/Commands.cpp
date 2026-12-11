@@ -31,6 +31,7 @@ IStaticPath* CAICommand::CreateStaticPath( CCommonUnit *pUnit )
 		return CreateStaticPathToPoint( unitCmd.vPos, pUnit->GetGroupShift(), pUnit );
 	else
 	{
+		const int nUnitPass = Clamp( int( floorf( pUnit->GetPassability() * 1024.0f + 0.5f ) ), -4096, 1024 );
 		for ( int i = paths.begin( id ); i != paths.end(); i = paths.GetNext( i ) )
 		{
 			SGroupPathInfo& pathInfo = paths.GetEl( i );
@@ -38,7 +39,8 @@ IStaticPath* CAICommand::CreateStaticPath( CCommonUnit *pUnit )
 			if ( pathInfo.nSubGroup == pUnit->GetSubGroup() &&
 					 pathInfo.pPathFinder.GetPtr() == pUnit->GetPathFinder() && 
 					 pathInfo.cTileSize == pUnit->GetBoundTileRadius() &&
-					 pathInfo.aiClass == pUnit->GetAIClass() )
+					 pathInfo.aiClass == pUnit->GetAIClass() &&
+					 pathInfo.nUnitPass == nUnitPass )
 				return pathInfo.pPath;
 		}
 
@@ -46,6 +48,7 @@ IStaticPath* CAICommand::CreateStaticPath( CCommonUnit *pUnit )
 		pathInfo.nSubGroup = pUnit->GetSubGroup();
 		pathInfo.cTileSize = pUnit->GetBoundTileRadius();
 		pathInfo.aiClass = pUnit->GetAIClass();
+		pathInfo.nUnitPass = nUnitPass;
 		pathInfo.pPathFinder = pUnit->GetPathFinder();
 		pathInfo.pPath = CreateStaticPathToPoint( unitCmd.vPos, -pUnit->GetGroupShift(), pUnit );
 

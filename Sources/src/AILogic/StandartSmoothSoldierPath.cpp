@@ -358,7 +358,7 @@ bool CStandartSmoothSoldierPath::CanGoToFormationPos( const CVec2 &newCenter, co
 				 )
 			{
 				CutDriveToFormationPath( pPath );
-				Init( pUnit, new CStandartPath( pUnit->GetBoundTileRadius(), pUnit->GetAIClass(), pUnit->GetPathFinder(), pPath, newCenter, pPath->GetFinishPoint(), pUnit->GetLastKnownGoodTile() ), false );
+				Init( pUnit, new CStandartPath( pUnit->GetBoundTileRadius(), pUnit->GetAIClass(), pUnit->GetPathFinder(), pPath, newCenter, pPath->GetFinishPoint(), pUnit->GetLastKnownGoodTile(), pUnit->GetPassability() ), false );
 				return true;
 			}
 		}
@@ -392,7 +392,7 @@ bool CStandartSmoothSoldierPath::DriveToFormation( const CVec2 &newCenter, const
 			if ( pPath != 0 )
 			{
 				CutDriveToFormationPath( pPath );				
-				Init( pUnit, new CStandartPath( pUnit->GetBoundTileRadius(), pUnit->GetAIClass(), pUnit->GetPathFinder(), pPath, newCenter, pPath->GetFinishPoint(), pUnit->GetLastKnownGoodTile() ), false );
+				Init( pUnit, new CStandartPath( pUnit->GetBoundTileRadius(), pUnit->GetAIClass(), pUnit->GetPathFinder(), pPath, newCenter, pPath->GetFinishPoint(), pUnit->GetLastKnownGoodTile(), pUnit->GetPassability() ), false );
 
 				return true;
 			}

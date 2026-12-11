@@ -44,6 +44,7 @@ int CStandartPath::operator&( IStructureSaver &ss )
 	saver.Add( 26, &nInsertedTiles );
 	saver.Add( 27, &nCurInsertedTile );
 	saver.Add( 28, &lastKnownGoodTile );
+	saver.Add( 29, &fUnitPassability );
 
 	return 0;
 }
