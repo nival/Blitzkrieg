@@ -959,18 +959,27 @@ void CInterfaceMission::ApplyZoomStep( int nDelta )
 	// solves the ground plane from the transform matrix), so validity
 	// tracking is unnecessary; the pre/post pair brackets exactly one
 	// ZoomSteps write.
+	const int nStepsBefore = GetGlobalVar( "GFX.World.ZoomSteps", 0 );
 	CVec3 vPosOld( 0, 0, 0 ), vPosNew( 0, 0, 0 );
 	pScene->GetPos3( &vPosOld, vCursor, true );
 
-	const int nSteps = Clamp( GetGlobalVar( "GFX.World.ZoomSteps", 0 ) + nDelta, 0, NSceneScreenScale::GetMaxZoomSteps( rcScreen ) );
+	const int nSteps = Clamp( nStepsBefore + nDelta, 0, NSceneScreenScale::GetMaxZoomSteps( rcScreen ) );
 	SetGlobalVar( "GFX.World.ZoomSteps", nSteps );
 
-	pScene->GetPos3( &vPosNew, vCursor, true );
-
-	pCamera->SetAnchor( pCamera->GetAnchor() + ( vPosOld - vPosNew ) );
-
-	if ( ITerrain *pTerrain = pScene->GetTerrain() )
-		pTerrain->ResetPosition();
+	// The anchor correction keeps the point under the cursor while the zoom
+	// changes; without a zoom change there is nothing to correct. Running the
+	// pair anyway let the camera creep a small step at every press past the
+	// clamp - measured at 1920x1080: four presses at the maximum moved the
+	// anchor (1640.5, 1835.6) to (1644.7, 1831.4), about 1.4 units a press,
+	// before it settled (the maintainer's review of 2026-12-11: "once zoomed
+	// full, J will slightly move the map, which should not be").
+	if ( nSteps != nStepsBefore )
+	{
+		pScene->GetPos3( &vPosNew, vCursor, true );
+		pCamera->SetAnchor( pCamera->GetAnchor() + ( vPosOld - vPosNew ) );
+		if ( ITerrain *pTerrain = pScene->GetTerrain() )
+			pTerrain->ResetPosition();
+	}
 
 	if ( getenv( "BK_INPUT_TRACE" ) )
 		fprintf( stderr, "BK_INPUT_TRACE: zoom step delta=%d steps=%d anchor=(%.1f,%.1f) old=(%.1f,%.1f) new=(%.1f,%.1f)\n",
